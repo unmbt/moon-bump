@@ -1,31 +1,45 @@
 <div align="center">
-  <h1>🌕 moon-bump</h1>
-  <p><strong>The elegant, interactive version bumping tool for MoonBit packages</strong></p>
 
-  <p>
-    <a href="https://github.com/unmbt/moon-bump/actions"><img src="https://img.shields.io/github/actions/workflow/status/unmbt/moon-bump/ci.yml?style=flat-square" alt="Build Status"></a>
-    <a href="https://github.com/unmbt/moon-bump/releases"><img src="https://img.shields.io/github/v/release/unmbt/moon-bump?style=flat-square" alt="Release"></a>
-    <a href="https://github.com/unmbt/moon-bump/blob/master/LICENSE"><img src="https://img.shields.io/github/license/unmbt/moon-bump?style=flat-square" alt="License"></a>
-    <a href="https://github.com/unmbt/moon-bump"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-success" alt="Cross Platform"></a>
-  </p>
+# 🌕 moon-bump
 
-  <p>
-    <em>Read this in other languages: <a href="README.zh.md">简体中文</a></em>
-  </p>
-</div>
+**One command, one clean release.**
+*Bump the version, commit, tag and push — the bumpp experience, native to MoonBit.*
+
+An elegant, interactive version bumping tool for [MoonBit](https://www.moonbitlang.com) modules and workspaces
 
 <br/>
 
-`moon-bump` is a blazing fast, highly aesthetic, and interactive version bumping tool built entirely in [MoonBit](https://www.moonbitlang.com/). It is deeply inspired by [bumpp](https://github.com/antfu/bumpp), bringing the same delightful CLI experience to the MoonBit ecosystem.
+[![Build Status](https://img.shields.io/github/actions/workflow/status/unmbt/moon-bump/ci.yml?style=flat-square)](https://github.com/unmbt/moon-bump/actions)
+[![Release](https://img.shields.io/github/v/release/unmbt/moon-bump?style=flat-square)](https://github.com/unmbt/moon-bump/releases)
+[![License](https://img.shields.io/github/license/unmbt/moon-bump?style=flat-square)](LICENSE)
+![MoonBit](https://img.shields.io/badge/MoonBit-native-3B82F6?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-2EA44F?style=flat-square)
+[![Inspired by](https://img.shields.io/badge/inspired%20by-bumpp-F59E0B?style=flat-square)](https://github.com/antfu/bumpp)
+
+**English** · [简体中文](README.zh.md) · [Docs](docs/architecture.md) · [Agent Skill](skills/moon-bump/SKILL.md)
+
+</div>
+
+---
+
+## Why moon-bump
+
+Shipping a release should not be a ritual of hand-edited version strings, forgotten tags and half-pushed commits.
+**moon-bump** follows the spirit of [bumpp](https://github.com/antfu/bumpp): pick a version (or let it infer one from your commits), review a one-screen release plan, and let a single command take care of the rest — `moon.mod`, lifecycle scripts, commit, annotated tag and push, in a strict and predictable order.
+
+It understands MoonBit natively: it edits the top-level `version` of `moon.mod` structurally (never with a blind regex), reads lifecycle scripts from `options(scripts)`, and walks the members of a `moon.work` workspace.
 
 ## ✨ Features
 
-- ⚡️ **Pure MoonBit**: Written entirely in MoonBit.
-- 🎨 **Guided Releases**: Interactive release selection and confirmation when no release is specified.
-- 🚀 **Smart Git Integration**: Automatically displays recent commits since the last release with beautiful color-coding.
-- 📦 **MoonBit Ready**: Precisely edits top-level versions in `moon.mod` and supports lifecycle scripts.
-- 🧩 **Workspace Lockstep**: Bumps every member listed in `moon.work` and runs `moon work sync`.
-- 🛠️ **Fully Automated**: Handles updating versions, committing, tagging, and pushing all in one go.
+| | Feature | What it means |
+|:-:|---|---|
+| 🎨 | **Guided releases** | An interactive menu shows every candidate version; a summary asks for confirmation before anything is written. |
+| 🧠 | **Smart version inference** | `next` and `conventional` derive the bump from the current prerelease state or from Conventional Commits since the last tag. |
+| 📦 | **MoonBit-aware edits** | `moon.mod` is edited structurally; extra files (e.g. `README.md`) use boundary-aware replacement. |
+| 🧩 | **Workspace support** | Bump every `moon.work` member in lockstep, one member by path, or pick members interactively with `--select`. |
+| 🪝 | **Lifecycle scripts** | `preversion`, `version` and `postversion` hooks from `moon.mod`, plus an `--execute` command. |
+| 🚀 | **Safe Git automation** | Commit, annotated tag and push in one go; only the tag created for this release is pushed, always last. |
+| 🛡️ | **Honest failures** | Partial failures report exactly which local steps already completed so you can recover by hand. |
 
 ## 📦 Installation
 
@@ -38,120 +52,184 @@ moon-bump -V
 
 `moon install` places the executable in `~/.moon/bin`. Make sure that directory is included in your `PATH`.
 
-### Pre-compiled Binary
+### Pre-compiled binary
 
-If you prefer not to build from source, use the installation script for your system to download the latest GitHub Release.
+If you prefer not to build from source, use the installation script for your OS to download the latest GitHub Release.
 
-#### Linux & macOS
+**Linux & macOS**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/unmbt/moon-bump/master/scripts/install.sh | bash
 ```
 
-#### Windows (PowerShell)
+**Windows (PowerShell)**
 
 ```powershell
 irm https://raw.githubusercontent.com/unmbt/moon-bump/master/scripts/install.ps1 | iex
 ```
 
-> **Note**: The pre-compiled binary scripts install to `~/.unmbt` and add that directory to your `PATH`. You may need to restart your terminal for the changes to take effect.
+> [!NOTE]
+> The scripts install the binary into `~/.unmbt` (shared with the sibling tool [moonset](https://github.com/unmbt/moonset)) and add that directory to your `PATH`. Restart your terminal if needed.
 
-## 🚀 Usage
+### 🤖 AI Agent Skill
 
-Navigate to your MoonBit project directory and simply run:
+This repository ships an [Agent Skills](https://agentskills.io) compatible skill at [`skills/moon-bump`](skills/moon-bump/SKILL.md). It teaches AI coding agents (Antigravity, Claude Code, Cursor, Codex, …) to drive `moon-bump` **non-interactively and safely** — never opening the TUI, always previewing the plan, and recovering correctly from partial failures.
+
+```bash
+npx skills add unmbt/moon-bump
+```
+
+Alternatively, copy `skills/moon-bump/` into `.agents/skills/moon-bump/` of your target project.
+
+### Choosing between `moon-bump` and `moonset`
+
+- **moon-bump** — local, interactive, one-command releases for a single module or a compact `moon.work` workspace: edit `moon.mod`, commit, tag, push.
+- **[moonset](https://github.com/unmbt/moonset)** — PR-centric, Changesets-style release governance: `.changeset/*.md` intents, generated `CHANGELOG.md`, multi-package and mixed MoonBit / npm / Cargo releases, and GitHub Actions automation.
+
+## 🚀 Quick Start
+
+Navigate to your MoonBit project and run:
 
 ```bash
 moon-bump
 ```
 
-You will be greeted with an interactive prompt to choose the next version bump:
+moon-bump prints the commits since the last tag, then asks you to choose the next version:
 
+```text
+Bump version
+↑/↓ move  Enter select  Ctrl+C cancel
+
+? Current version 0.1.6 »
+>         patch 0.1.7
+          minor 0.2.0
+          major 1.0.0
+           next 0.1.7
+   conventional 0.2.0
+     prerelease 0.1.7-beta.1
+      pre-patch 0.1.7-beta.1
+      pre-minor 0.2.0-beta.1
+      pre-major 1.0.0-beta.1
+          as-is 0.1.6
+     custom ...
 ```
-? Current version 0.0.1 »
-> patch       0.0.2
-  minor       0.1.0
-  major       1.0.0
-  next        0.0.2
-  conventional 0.0.2
-  pre-patch   0.0.2-beta.1
-  pre-minor   0.1.0-beta.1
-  pre-major   1.0.0-beta.1
-  as-is       0.0.1
-  custom      ...  
+
+After choosing, review the release plan and confirm:
+
+```text
+Release 0.1.6 -> 0.2.0
+  files: moon.mod
+  commit: release: v0.2.0
+  tag: v0.2.0
+  push: yes
+? Continue? (Y/n)
 ```
 
-### CLI Options
-
-You can also bypass the interactive prompt or customize the behavior using CLI flags:
+### Common recipes
 
 ```bash
-# Bump to a specific version directly
+# Bump to an exact version / a release type, skipping the menu
 moon-bump 1.2.3
-
-# Bump patch version directly
 moon-bump patch
 
-# Bump every module in the current MoonBit workspace
-moon-bump work patch
+# Infer the bump from Conventional Commits (feat → minor, breaking → major)
+moon-bump conventional
 
-# Interactively choose the workspace release type
-moon-bump work
+# Start or continue a prerelease line with a custom identifier
+moon-bump prepatch --preid alpha      # 0.1.6 -> 0.1.7-alpha.1
+moon-bump prerelease --preid alpha    # 0.1.7-alpha.1 -> 0.1.7-alpha.2
 
-# Bump one workspace member by path
-moon-bump work patch packages/a
+# Fully non-interactive (CI / scripts / AI agents)
+moon-bump patch --yes
 
-# Choose one or more workspace members and release types interactively
-moon-bump work --select
+# Keep everything local — commit and tag, but do not push
+moon-bump minor --no-push
 
-# Initialize a MoonBit workspace through the Moon CLI
-moon-bump work init
+# Also bump the version string inside README.md
+moon-bump patch moon.mod README.md
 
-# Customize commit message and tag
+# Customize the commit message and tag
 moon-bump --commit "chore(release): v%s" --tag "v%s"
 
-# Skip pushing to git remote
-moon-bump --no-push
-
-# Execute a command after bumping
-moon-bump --execute "moon publish"
+# Run a command after files are updated, and stage whatever it changes
+moon-bump patch --execute "moon info && moon fmt" --all
 ```
 
-### Full Options List
+### Workspaces
+
+```bash
+moon-bump work                      # choose one release type for every member
+moon-bump work patch                # bump every member listed in moon.work
+moon-bump work patch packages/a     # bump a single member (path relative to moon.work)
+moon-bump work --select             # pick members and per-member release types interactively
+moon-bump work init                 # delegate to `moon work init`
+```
+
+Workspace mode discovers `moon.work` from the current directory or one of its parents. Each member's next version is calculated from **its own** current version, and `moon work sync` runs after the files are updated; `moon.work` itself is never modified. In `--select` mode, use ↑/↓ to move between members, → to open a member's release menu, ← to go back, and Enter to confirm.
+
+> [!NOTE]
+> When a workspace release produces different versions, the plan uses a `workspace` commit message and skips the single global tag — one tag cannot represent several package versions.
+
+## ⚙️ How It Works
+
+```mermaid
+flowchart LR
+  A["🔎 inspect<br/>clean tree, moon.mod, commits"] --> B["🎯 choose<br/>prompt or CLI release"]
+  B --> C["🧾 plan<br/>edits, commit, tag"]
+  C --> D["✅ confirm<br/>or --yes"]
+  D --> E["✍️ write<br/>files and scripts"]
+  E --> F["🏷️ commit and tag"]
+  F --> G["🚀 push<br/>commit, then tag"]
+```
+
+The execution order is strict:
+
+```text
+preversion → file updates → moon update / moon work sync → execute → version
+           → git commit → annotated tag → postversion → push commit → push release tag
+```
+
+- Selecting `as-is`, or any release that resolves to the current version with no file edits, is a successful **no-op** — no scripts, writes, commits, tags or pushes.
+- Remote pushes always happen last, and only `refs/tags/<this-release>` is pushed (remote resolved from `remote.pushDefault`, then the upstream branch, then `origin`).
+- If a step fails midway, the error lists every completed local step, e.g. `Release partially completed: failed during git push; completed local steps: …`. See [Error handling](docs/error-handling.md) for recovery recipes.
+
+## 🧰 CLI Reference
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `[release]`, `--release` | `prompt`, `next`, `conventional`, a SemVer bump type, or an exact SemVer | `prompt` |
+| `[release]`, `--release` | `prompt`, `next`, `conventional`, `major`, `minor`, `patch`, `premajor`, `preminor`, `prepatch`, `prerelease`, or an exact SemVer | `prompt` |
 | `[files...]` | Files to update; `moon.mod` is edited structurally, other files use boundary-aware replacement | `moon.mod` |
 | `--preid` | Prerelease identifier | `beta` |
 | `--commit`, `-c` | Commit message template; a value is required | `release: v%s` |
-| `--no-commit` | Disable the release commit, tag, and push while keeping file updates and lifecycle scripts | `false` |
+| `--no-commit` | Disable the release commit, tag and push while keeping file updates and lifecycle scripts | `false` |
 | `--tag`, `-t` | Annotated tag template; a value is required | `v%s` |
 | `--no-tag` | Disable tagging | `false` |
 | `--sign` | Sign the commit and tag | `false` |
 | `--push`, `-p` / `--no-push` | Push the commit, then the release tag | `true` |
 | `--update` / `--no-update` | Run `moon update` after file changes | `false` |
-| `--all`, `-a` | Stage all changed files | `false` |
+| `--all`, `-a` | Stage all changed files (also skips the clean-tree check) | `false` |
 | `--git-check` / `--no-git-check` | Require a clean working tree | `true` |
 | `--verify` / `--no-verify` | Run or skip Git verification hooks | `true` |
 | `--yes`, `-y` | Skip confirmation | `false` |
-| `--cwd` | Working directory for files, Git, and commands | `.` |
+| `--cwd` | Working directory for files, Git and commands | `.` |
 | `--recursive`, `-r` | Find all `moon.mod` files recursively | `false` |
-| `--select` | Interactively choose one or more workspace members and choose each release type; only valid with `work` | `false` |
-| `work [patch\|minor\|major] [member]` | Interactively choose a release type when omitted; bump all members, or one selected member path, and synchronize workspace dependencies | - |
-| `--ignore-scripts` | Ignore `preversion`, `version`, and `postversion` scripts | `false` |
-| `--execute`, `-x` | Shell command after file updates and before the version script | - |
+| `work [release] [member]` | Workspace mode; prompts for the release type when omitted | - |
+| `--select` | Interactively choose workspace members and release types; only valid with `work` | `false` |
+| `--ignore-scripts` | Ignore `preversion`, `version` and `postversion` scripts | `false` |
+| `--execute`, `-x` | Shell command run after file updates and before the `version` script | - |
 | `--current-version` | Override the version used for calculation and text replacement | - |
 | `--print-commits` / `--no-print-commits` | Display commits since the latest tag | `true` |
 | `--quiet`, `-q` | Suppress progress output | `false` |
 | `--config`, `--configFilePath` | Explicit JSON configuration path | `bump.config.json` |
 
-If a commit or tag template contains `%s`, every occurrence is replaced. Otherwise, the version is appended to the template.
+If a commit or tag template contains `%s`, every occurrence is replaced; otherwise the version is appended to the template.
 
-Selecting `as-is`, or otherwise resolving to the current version with no file edits, is a successful no-op. Lifecycle scripts, file writes, commits, tags, and pushes are skipped.
+> [!TIP]
+> On the command line, prerelease types are spelled `premajor` / `preminor` / `prepatch` (no hyphen). The hyphenated labels only appear in the interactive menu.
 
-### Configuration
+## 🔧 Configuration
 
-Configuration priority is `defaults < bump.config.json < CLI`. A missing default file is allowed; an explicitly requested missing or invalid file is an error. Supported JSON fields are `release`, `preid`, `commit`, `tag`, `sign`, `push`, `update`, `all`, `noGitCheck`, `confirm`, `noVerify`, `files`, `cwd`, `ignoreScripts`, `recursive`, `workspace`, `workspaceSelect`, `printCommits`, `quiet`, `currentVersion`, and `execute`.
+Configuration priority is `defaults < bump.config.json < CLI`. A missing default file is allowed; an explicitly requested missing or invalid file is an error.
 
 ```json
 {
@@ -163,12 +241,67 @@ Configuration priority is `defaults < bump.config.json < CLI`. A missing default
 }
 ```
 
-Lifecycle scripts are read from `options(scripts)` in the primary `moon.mod`. The execution order is `preversion -> file updates -> moon update (or moon work sync for a workspace) -> execute -> version -> commit -> annotated tag -> postversion -> push commit -> push release tag`. Remote pushes always happen last, and only the tag created for the current release is pushed.
+Supported fields: `release`, `preid`, `commit`, `tag`, `sign`, `push`, `update`, `all`, `noGitCheck`, `confirm`, `noVerify`, `files`, `cwd`, `ignoreScripts`, `recursive`, `workspace`, `workspaceSelect`, `printCommits`, `quiet`, `currentVersion` and `execute`. `commit` and `tag` also accept `false` to disable the step.
 
-Workspace mode discovers `moon.work` from the current directory or one of its parents and reads the listed member `moon.mod` files. Normal workspace releases use one release type and calculate each member's next version from that member's current version. Without a member path, it updates every member; pass a member directory or `moon.mod` path to update one member. Use `--select` to move through members, enter each member's release menu with the right arrow, return with the left arrow, and confirm one or more independent release choices. `moon.work` itself is unchanged. `work init` delegates to `moon work init`.
+Lifecycle scripts live in the primary `moon.mod`:
 
-When a workspace release produces different versions, the release plan uses a workspace commit message and skips the single global release tag, because one tag cannot represent multiple package versions.
+```moonbit
+options(
+  scripts: {
+    "preversion": "moon test",
+    "version": "moon build --release",
+    "postversion": "echo released",
+  },
+)
+```
+
+Scripts run through the platform shell (`cmd /c` on Windows, `sh -c` elsewhere). See the [configuration guide](docs/configuration.md) for every field and normalization rule.
+
+## 🏗️ Architecture
+
+```text
+moon-bump/
+├─ cmd/moon-bump/        entry point, top-level error reporting and exit code
+├─ internal/model/       domain types, release specs and version calculation (pure)
+├─ internal/cli/         argument parsing, TUI prompts and progress output
+├─ internal/config/      bump.config.json loading, merging and normalization
+├─ internal/workflow/    inspect → resolve → plan → execute orchestration
+├─ internal/manifest/    moon.mod / moon.work discovery and structural edits
+├─ internal/git/         Git status, log, commit, tag and push wrappers
+├─ internal/process/     cross-platform subprocess execution
+├─ internal/platform/    console code page helpers (C FFI)
+├─ skills/moon-bump/     Agent Skill for AI coding agents
+├─ doc-web/              documentation website (React + Vite, deployed to GitHub Pages)
+└─ scripts/              install scripts and build-time version generation
+```
+
+Program names and arguments are always kept apart; user input is never spliced into a Git command string. See the [architecture](docs/architecture.md).
+
+## 📚 Documentation
+
+[Architecture](docs/architecture.md) · [Module design](docs/module-design.md) · [Data model](docs/data-model.md) · [Workflow](docs/workflow.md) · [Configuration](docs/configuration.md) · [Error handling](docs/error-handling.md) · [Build & release](docs/build-and-release.md) · [Agent Skill](skills/moon-bump/SKILL.md)
+
+## 🤝 Contributing
+
+```bash
+moon update                                               # fetch dependencies
+moon check --target native --warn-list +73 --deny-warn    # strict type-check (CI)
+moon test --target native                                 # run the tests
+moon info && moon fmt                                     # refresh interfaces and format
+```
+
+The documentation website lives in [`doc-web/`](doc-web) and renders `README.zh.md`, `docs/`, `skills/` and `CHANGELOG.md` directly:
+
+```bash
+bun install          # or: npm install
+bun run dev          # http://localhost:3000
+bun run lint && bun run test && bun run build
+```
+
+moon-bump releases itself: running `moon-bump` on `master` pushes a `v*` tag, and CI then publishes to [mooncakes.io](https://mooncakes.io) and creates a GitHub Release with native binaries. Issues and pull requests are warmly welcome.
 
 ## 📄 License
 
-[MIT](./LICENSE) License © 2026
+[MIT](LICENSE) License © 2026
+
+<div align="right"><a href="#-moon-bump">↑ Back to top</a></div>

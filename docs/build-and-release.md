@@ -180,7 +180,7 @@ moon-bump 使用自身进行版本发布（self-hosted）。项目的 `bump.conf
 
 ```json
 {
-  "execute": "moon build --release",
+  "execute": "moon check",
   "all": true
 }
 ```
@@ -192,8 +192,8 @@ flowchart TD
     RUN["1. 运行 moon-bump"] --> SELECT["2. 交互式选择版本号"]
     SELECT --> PIPELINE["3. 自动执行流水线"]
     PIPELINE --> UPDATE_VER["更新 moon.mod 版本号"]
-    UPDATE_VER --> BUILD["moon build --release<br/>(execute 命令)"]
-    BUILD --> STAGE["暂存所有文件<br/>(all=true)"]
+    UPDATE_VER --> CHECK["moon check<br/>(execute 命令)"]
+    CHECK --> STAGE["暂存所有文件<br/>(all=true)"]
     STAGE --> COMMIT["git commit"]
     COMMIT --> TAG["git tag"]
     TAG --> PUSH["git push + push target tag"]

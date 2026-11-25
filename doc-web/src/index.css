@@ -1,0 +1,988 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+    /*
+     * Latin faces are self-hosted via @fontsource (no Google Fonts round-trip, which is
+     * frequently blocked or slow in mainland China). CJK falls back to high-quality
+     * system faces first, so no multi-megabyte Chinese webfont is ever downloaded.
+     */
+    --font-cjk: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Hiragino Sans GB',
+      'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', 'Source Han Sans SC',
+      'Noto Sans CJK SC';
+    --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', var(--font-cjk),
+      system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', var(--font-cjk), system-ui,
+      -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo,
+      Consolas, var(--font-cjk), monospace;
+
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-out-soft: cubic-bezier(0.22, 0.8, 0.24, 1);
+
+    --surface-canvas: #fafafc;
+    --surface-elevated: #ffffff;
+    --surface-subtle: #f2f4f8;
+    --border-hairline: rgba(15, 23, 42, 0.08);
+    --border-strong: rgba(15, 23, 42, 0.14);
+    --ink-primary: #10131c;
+    --ink-secondary: #4a5166;
+    --ink-muted: #70788f;
+    --accent-primary: #4338ca;
+    --accent-soft: rgba(67, 56, 202, 0.09);
+
+    --scrollbar-thumb: rgba(15, 23, 42, 0.14);
+    --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
+    --scrollbar-thumb-quiet: rgba(15, 23, 42, 0.08);
+  }
+
+  .dark {
+    color-scheme: dark;
+    --surface-canvas: #08090e;
+    --surface-elevated: #10121b;
+    --surface-subtle: #151824;
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --ink-primary: #eef0f7;
+    --ink-secondary: #a1a8be;
+    --ink-muted: #6f7791;
+    --accent-primary: #818cf8;
+    --accent-soft: rgba(129, 140, 248, 0.12);
+
+    --scrollbar-thumb: rgba(226, 232, 240, 0.15);
+    --scrollbar-thumb-hover: rgba(226, 232, 240, 0.3);
+    --scrollbar-thumb-quiet: rgba(226, 232, 240, 0.08);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    background-clip: content-box;
+    transition: background-color 160ms ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  .dark body {
+    letter-spacing: 0.008em;
+  }
+
+  /* Consistent, visible keyboard focus ring for every interactive element */
+  :where(a, button, [role='tab'], [role='option'], summary, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+/* CJK headline typography: compress full-width punctuation & never orphan glyphs */
+.moonbump-cjk-heading,
+.moonbump-prose h1,
+.moonbump-prose h2 {
+  text-spacing-trim: trim-start;
+  font-feature-settings: 'halt';
+  line-break: strict;
+}
+
+/* Hero headline accent: quiet ink → moonlight gradient */
+.moonbump-hero-gradient {
+  background-image: linear-gradient(100deg, #0b0d14 0%, #312e81 55%, #4f46e5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .moonbump-hero-gradient {
+  background-image: linear-gradient(100deg, #ffffff 0%, #c7d2fe 55%, #a5b4fc 100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion primitives                                                  */
+/* ------------------------------------------------------------------ */
+
+@keyframes moonbump-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes moonbump-enter-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes moonbump-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes moonbump-stage-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes moonbump-digit-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 60%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes moonbump-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes moonbump-core-ping {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-primary) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 18px color-mix(in srgb, var(--accent-primary) 0%, transparent);
+  }
+}
+
+@keyframes moonbump-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.moonbump-enter {
+  animation: moonbump-enter 820ms var(--ease-out-expo) both;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+.moonbump-enter-up {
+  animation: moonbump-enter-up 1100ms var(--ease-out-expo) both;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+.moonbump-fade-in {
+  animation: moonbump-fade 280ms ease-out both;
+}
+
+.moonbump-stage-in {
+  animation: moonbump-stage-in 420ms var(--ease-out-soft) both;
+}
+
+.moonbump-digit-in {
+  display: inline-block;
+  animation: moonbump-digit-in 360ms var(--ease-out-expo) both;
+}
+
+/* Scroll-triggered reveal (toggled by IntersectionObserver via data-reveal) */
+.moonbump-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 760ms var(--ease-out-soft) var(--enter-delay, 0ms),
+    transform 900ms var(--ease-out-expo) var(--enter-delay, 0ms);
+}
+
+.moonbump-reveal[data-reveal='in'] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Small "live" status dot with a soft ping */
+.moonbump-live-dot {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: #10b981;
+}
+
+.moonbump-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: inherit;
+  animation: moonbump-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* Cursor-following spotlight + luminous border for cards */
+.moonbump-spotlight {
+  isolation: isolate;
+  transition:
+    opacity 760ms var(--ease-out-soft) var(--enter-delay, 0ms),
+    transform 600ms var(--ease-out-expo),
+    border-color 300ms ease,
+    box-shadow 400ms ease;
+}
+
+.moonbump-spotlight::before,
+.moonbump-spotlight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 360ms ease;
+}
+
+.moonbump-spotlight::before {
+  z-index: -1;
+  background: radial-gradient(
+    480px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    color-mix(in srgb, var(--accent-primary) 9%, transparent),
+    transparent 62%
+  );
+}
+
+.moonbump-spotlight::after {
+  padding: 1px;
+  background: radial-gradient(
+    280px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    color-mix(in srgb, var(--accent-primary) 60%, transparent),
+    transparent 70%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.moonbump-spotlight[data-reveal='in']:hover,
+.moonbump-spotlight:not(.moonbump-reveal):hover {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 22px 48px -28px rgba(15, 23, 42, 0.28);
+}
+
+.dark .moonbump-spotlight[data-reveal='in']:hover,
+.dark .moonbump-spotlight:not(.moonbump-reveal):hover {
+  box-shadow: 0 26px 56px -30px rgba(0, 0, 0, 0.85);
+}
+
+.moonbump-spotlight:hover::before,
+.moonbump-spotlight:hover::after {
+  opacity: 1;
+}
+
+/* Skeleton shimmer */
+.moonbump-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--ink-primary) 6%, transparent) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: moonbump-shimmer 1.6s linear infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Quiet scrollbars                                                   */
+/* ------------------------------------------------------------------ */
+
+.moonbump-quiet-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.moonbump-quiet-scroll:hover {
+  scrollbar-color: var(--scrollbar-thumb-quiet) transparent;
+}
+
+.moonbump-quiet-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.moonbump-quiet-scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+.moonbump-quiet-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-quiet);
+}
+
+.moonbump-quiet-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* ------------------------------------------------------------------ */
+/* Editorial prose                                                    */
+/* ------------------------------------------------------------------ */
+
+.moonbump-prose {
+  font-size: 0.96875rem;
+  line-height: 1.78;
+  color: var(--ink-secondary);
+}
+
+.moonbump-prose h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 3vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--ink-primary);
+  margin-top: 0;
+  margin-bottom: 1.25rem;
+  text-wrap: balance;
+}
+
+.moonbump-prose h2 {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--ink-primary);
+  margin-top: 2.75rem;
+  margin-bottom: 0.9rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border-hairline);
+  scroll-margin-top: 5.5rem;
+}
+
+.moonbump-prose h3 {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+  margin-top: 2rem;
+  margin-bottom: 0.65rem;
+  scroll-margin-top: 5.5rem;
+}
+
+.moonbump-prose h4 {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  scroll-margin-top: 5.5rem;
+}
+
+/* Hover-revealed "#" permalink on h2 / h3 */
+.moonbump-prose .moonbump-heading {
+  position: relative;
+}
+
+.moonbump-prose .moonbump-heading-anchor {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  border-radius: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  font-weight: 500;
+  color: var(--ink-muted);
+  text-decoration: none;
+  opacity: 0;
+  transform: translate3d(-4px, 0, 0);
+  transition:
+    opacity 160ms ease,
+    transform 200ms var(--ease-out-soft),
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.moonbump-prose .moonbump-heading:hover .moonbump-heading-anchor,
+.moonbump-prose .moonbump-heading-anchor:focus-visible,
+.moonbump-prose .moonbump-heading-anchor[data-copied='true'] {
+  opacity: 1;
+  transform: none;
+}
+
+.moonbump-prose .moonbump-heading-anchor:hover {
+  color: var(--accent-primary);
+  background-color: var(--accent-soft);
+}
+
+.moonbump-prose .moonbump-heading-anchor[data-copied='true'] {
+  color: #059669;
+}
+
+.dark .moonbump-prose .moonbump-heading-anchor[data-copied='true'] {
+  color: #34d399;
+}
+
+@media (hover: none) {
+  .moonbump-prose .moonbump-heading-anchor {
+    opacity: 0.45;
+    transform: none;
+  }
+}
+
+.moonbump-prose p {
+  margin-bottom: 1.1rem;
+}
+
+.moonbump-prose strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.moonbump-prose a:not(.moonbump-heading-anchor) {
+  color: var(--accent-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--accent-primary) 38%, transparent);
+  transition: text-decoration-color 160ms ease;
+}
+
+.moonbump-prose a:not(.moonbump-heading-anchor):hover {
+  text-decoration-color: var(--accent-primary);
+}
+
+.moonbump-prose ul,
+.moonbump-prose ol {
+  margin-bottom: 1.15rem;
+  padding-left: 1.4rem;
+}
+
+.moonbump-prose ul {
+  list-style-type: disc;
+}
+
+.moonbump-prose ol {
+  list-style-type: decimal;
+}
+
+.moonbump-prose li {
+  margin-bottom: 0.4rem;
+}
+
+.moonbump-prose li::marker {
+  color: var(--ink-muted);
+}
+
+.moonbump-prose blockquote {
+  margin: 1.35rem 0;
+  padding: 0.95rem 1.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+
+.moonbump-prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* GitHub-style alerts rendered as typed callouts */
+.moonbump-prose .moonbump-callout {
+  --callout-color: #4f46e5;
+  position: relative;
+  margin: 1.5rem 0;
+  padding: 0.9rem 1.15rem 0.95rem 1.2rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--callout-color) 22%, transparent);
+  background-color: color-mix(in srgb, var(--callout-color) 6%, transparent);
+  color: var(--ink-secondary);
+  overflow: hidden;
+}
+
+.moonbump-prose .moonbump-callout::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background-color: var(--callout-color);
+}
+
+.moonbump-prose .moonbump-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--callout-color);
+}
+
+.moonbump-prose .moonbump-callout p:last-child {
+  margin-bottom: 0;
+}
+
+.moonbump-prose .moonbump-callout[data-kind='note'] {
+  --callout-color: #4f46e5;
+}
+.moonbump-prose .moonbump-callout[data-kind='tip'] {
+  --callout-color: #059669;
+}
+.moonbump-prose .moonbump-callout[data-kind='important'] {
+  --callout-color: #7c3aed;
+}
+.moonbump-prose .moonbump-callout[data-kind='warning'] {
+  --callout-color: #d97706;
+}
+.moonbump-prose .moonbump-callout[data-kind='caution'] {
+  --callout-color: #e11d48;
+}
+.dark .moonbump-prose .moonbump-callout[data-kind='note'] {
+  --callout-color: #818cf8;
+}
+.dark .moonbump-prose .moonbump-callout[data-kind='tip'] {
+  --callout-color: #34d399;
+}
+.dark .moonbump-prose .moonbump-callout[data-kind='important'] {
+  --callout-color: #a78bfa;
+}
+.dark .moonbump-prose .moonbump-callout[data-kind='warning'] {
+  --callout-color: #fbbf24;
+}
+.dark .moonbump-prose .moonbump-callout[data-kind='caution'] {
+  --callout-color: #fb7185;
+}
+
+/* Inline code: lighter chip, wraps cleanly across lines */
+.moonbump-prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  padding: 0.12em 0.4em;
+  border-radius: 0.375rem;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+}
+
+.dark .moonbump-prose :not(pre) > code {
+  background-color: rgba(255, 255, 255, 0.055);
+  border-color: transparent;
+  color: #dfe3f0;
+}
+
+.moonbump-prose code.moonbump-code-nowrap {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.moonbump-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  margin: 2.25rem 0;
+}
+
+.moonbump-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  display: block;
+  overflow-x: auto;
+}
+
+.moonbump-prose thead th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-primary);
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border-strong);
+  background-color: var(--surface-subtle);
+  white-space: nowrap;
+}
+
+.moonbump-prose tbody td {
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border-hairline);
+  vertical-align: top;
+}
+
+.moonbump-prose tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.moonbump-prose tbody tr:hover {
+  background-color: color-mix(in srgb, var(--surface-subtle) 65%, transparent);
+}
+
+/* Shiki dual-theme syntax tokens (zero-flash CSS variable switching) */
+.moonbump-shiki-token {
+  color: var(--shiki-light, inherit);
+}
+
+.dark .moonbump-shiki-token {
+  color: var(--shiki-dark, inherit);
+}
+
+/* Subtle architectural dot grid for interactive Mermaid viewer canvas */
+.moonbump-mermaid-stage {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.dark .moonbump-mermaid-stage {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px);
+}
+
+/* Xterm custom polish */
+.moonbump-xterm .xterm {
+  padding: 0.25rem 0;
+}
+
+.moonbump-xterm .xterm-viewport {
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+}
+
+/* ------------------------------------------------------------------ */
+/* Ecosystem pipeline beams                                           */
+/* ------------------------------------------------------------------ */
+
+@keyframes pulseDash {
+  0% {
+    stroke-dashoffset: 240;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pipeline-flow-line {
+  stroke-dasharray: 64 176;
+  animation: pulseDash 3.6s linear infinite;
+  transition:
+    opacity 420ms ease,
+    stroke-width 420ms ease;
+}
+
+.pipeline-flow-line-slow {
+  stroke-dasharray: 48 192;
+  animation: pulseDash 4.8s linear infinite;
+  transition:
+    opacity 420ms ease,
+    stroke-width 420ms ease;
+}
+
+.pipeline-guide {
+  transition:
+    opacity 420ms ease,
+    stroke 420ms ease;
+}
+
+[data-pipeline-focus] .pipeline-flow-line:not(.is-active),
+[data-pipeline-focus] .pipeline-flow-line-slow:not(.is-active) {
+  opacity: 0.18;
+}
+
+.pipeline-flow-line.is-active,
+.pipeline-flow-line-slow.is-active {
+  stroke-width: 2.4;
+  animation-duration: 1.6s;
+}
+
+.pipeline-guide.is-active {
+  stroke: color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
+.moonbump-core-ping {
+  animation: moonbump-core-ping 900ms ease-out;
+}
+
+@keyframes moonbump-flow-v {
+  from {
+    transform: translate3d(0, -100%, 0);
+  }
+  to {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+.moonbump-flow-v {
+  animation: moonbump-flow-v 1.6s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dialogs: command palette & mobile drawer                           */
+/* ------------------------------------------------------------------ */
+
+dialog.moonbump-dialog {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  transition:
+    display 240ms allow-discrete,
+    overlay 240ms allow-discrete;
+}
+
+dialog.moonbump-dialog::backdrop {
+  background-color: rgba(8, 10, 18, 0.42);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  transition:
+    opacity 220ms ease,
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+
+dialog.moonbump-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.moonbump-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+dialog.moonbump-palette {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+dialog.moonbump-palette .moonbump-palette-panel {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.98);
+  transition:
+    opacity 200ms ease,
+    transform 260ms var(--ease-out-expo);
+}
+
+dialog.moonbump-palette[open] .moonbump-palette-panel {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  dialog.moonbump-palette[open] .moonbump-palette-panel {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.98);
+  }
+}
+
+dialog.moonbump-drawer {
+  inset: 0 auto 0 0;
+  height: 100%;
+  width: min(20rem, 84vw);
+}
+
+dialog.moonbump-drawer .moonbump-drawer-panel {
+  transform: translate3d(-100%, 0, 0);
+  transition: transform 320ms var(--ease-out-expo);
+}
+
+dialog.moonbump-drawer[open] .moonbump-drawer-panel {
+  transform: none;
+}
+
+@starting-style {
+  dialog.moonbump-drawer[open] .moonbump-drawer-panel {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* View Transitions                                                   */
+/* ------------------------------------------------------------------ */
+
+/* Theme toggle: surging ocean wave & seafoam particles driven from JS */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html[data-vt='theme'] .moonbump-theme-wave {
+  view-transition-name: theme-wave;
+}
+
+html[data-vt='theme']::view-transition-group(root) {
+  z-index: 1;
+}
+
+html[data-vt='theme']::view-transition-group(theme-wave) {
+  z-index: 10;
+  animation: none;
+}
+
+html[data-vt='theme']::view-transition-old(theme-wave) {
+  display: none;
+}
+
+html[data-vt='theme']::view-transition-new(theme-wave) {
+  animation: none;
+}
+
+/* Route change: quick cross-fade with a hint of lift; header stays perfectly still */
+@keyframes moonbump-vt-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes moonbump-vt-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
+html[data-vt='route'] .moonbump-site-header {
+  view-transition-name: site-header;
+}
+
+html[data-vt='route']::view-transition-old(root) {
+  animation: moonbump-vt-out 160ms ease-in both;
+}
+
+html[data-vt='route']::view-transition-new(root) {
+  animation: moonbump-vt-in 320ms var(--ease-out-expo) both;
+}
+
+html[data-vt='route']::view-transition-group(site-header) {
+  animation: none;
+}
+
+/* Hide the frozen old header snapshot so the nav underline doesn't double up while sliding */
+html[data-vt='route']::view-transition-old(site-header) {
+  animation: none;
+  opacity: 0;
+}
+
+html[data-vt='route']::view-transition-new(site-header) {
+  animation: none;
+}
+
+/* Freeze element-level CSS color transitions while capturing & sweeping View Transition snapshots */
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion                                                     */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-flow-line,
+  .pipeline-flow-line-slow {
+    animation: none;
+    stroke-dasharray: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  .moonbump-enter,
+  .moonbump-enter-up,
+  .moonbump-fade-in,
+  .moonbump-stage-in,
+  .moonbump-digit-in,
+  .moonbump-core-ping {
+    animation: none;
+  }
+  .moonbump-reveal,
+  .moonbump-spotlight {
+    opacity: 1;
+    transform: none !important;
+    transition: none;
+  }
+  .moonbump-live-dot::after,
+  .moonbump-shimmer,
+  .moonbump-flow-v {
+    animation: none;
+  }
+  dialog.moonbump-dialog .moonbump-palette-panel,
+  dialog.moonbump-dialog .moonbump-drawer-panel,
+  dialog.moonbump-dialog::backdrop {
+    transition: none;
+  }
+}

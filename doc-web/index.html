@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>moon-bump — 一条命令，一次干净利落的发版</title>
+    <meta
+      name="description"
+      content="一条命令，一次干净利落的发版 — 专为 MoonBit 模块与 workspace 打造的交互式版本发布工具 moon-bump 的文档官网。"
+    />
+    <meta property="og:title" content="moon-bump — Interactive Version Bumping for MoonBit" />
+    <meta
+      property="og:description"
+      content="bumpp 风格的 MoonBit 发版工具：结构化修改 moon.mod，按严格顺序执行生命周期脚本、commit、annotated tag 与推送，支持 moon.work workspace 与 AI Agent Skill。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#FAFAFC" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#08090E" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0D14'/%3E%3Cpath d='M19.5 7.2a8.8 8.8 0 1 0 5.3 15.8A7.2 7.2 0 0 1 19.5 7.2z' fill='%23A5B4FC'/%3E%3C/svg%3E" />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('moonbump-theme');
+          var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = pref === 'dark' || (pref !== 'light' && systemDark);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#FAFAFC] text-[#11131B] dark:bg-[#08090E] dark:text-[#EEF0F7] antialiased selection:bg-indigo-500/20 selection:text-indigo-700 dark:selection:text-indigo-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -46,88 +46,29 @@ fn normalize_workspace_member(raw : String) -> Result[String, @model.AppError] {
 pub fn parse_workspace_members(
   content : String,
 ) -> Result[Array[String], @model.AppError] {
-  let chars = content.to_array()
-  let tokens = significant_tokens(content)
-  let mut in_table = false
-  let mut i = 0
-  while i < tokens.length() {
-    let token = tokens[i]
-    match token.token_type {
-      TableHeader | ArrayTable => {
-        in_table = true
-        i += 1
-        continue
-      }
-      _ => ()
-    }
-    let is_members = !in_table &&
-      (token.token_type is Key || token.token_type is String) &&
-      token_text(chars, token) == "members"
-    if !is_members {
-      i += 1
-      continue
-    }
-    if i + 2 >= tokens.length() {
-      return Err(workspace_error("`members` must be assigned an array"))
-    }
-    if !(token_text(chars, tokens[i + 1]) == "=") {
-      return Err(workspace_error("`members` must be followed by `=`"))
-    }
-    if !(tokens[i + 2].token_type is BracketOpen) {
-      return Err(workspace_error("`members` must be an array"))
-    }
-    let members = []
-    let mut expect_value = true
-    let mut j = i + 3
-    let mut closed = false
-    while j < tokens.length() {
-      let current = tokens[j]
-      match current.token_type {
-        String => {
-          if !expect_value {
-            return Err(workspace_error("members must be separated by commas"))
-          }
-          let raw = token_text(chars, current)
-          let decoded = match decode_string(raw) {
-            Ok(value) => value
-            Err(error) => return Err(workspace_error(error.message()))
-          }
-          let member_path = match normalize_workspace_member(decoded) {
-            Ok(value) => value
-            Err(error) => return Err(error)
-          }
-          if contains(members, member_path) {
-            return Err(workspace_error("duplicate member `\{member_path}`"))
-          }
-          members.push(member_path)
-          expect_value = false
-        }
-        Comma => {
-          if expect_value {
-            return Err(workspace_error("members must contain quoted paths"))
-          }
-          expect_value = true
-        }
-        BracketClose => {
-          if members.length() == 0 || (expect_value && members.length() > 0) {
-            if members.length() == 0 {
-              return Err(workspace_error("`members` must not be empty"))
-            }
-          }
-          closed = true
-          break
-        }
-        _ =>
-          return Err(workspace_error("members must contain only quoted paths"))
-      }
-      j += 1
-    }
-    if !closed {
-      return Err(workspace_error("unterminated `members` array"))
-    }
-    return Ok(members)
+  let document = @moon_manifest.parse(Work, content, path="moon.work")
+  if document.diagnostics.length() > 0 {
+    return Err(workspace_error(document.diagnostics[0].message))
   }
-  Err(workspace_error("top-level `members` array not found"))
+  guard document.field_span("members") is Some(_) else {
+    return Err(workspace_error("top-level `members` array not found"))
+  }
+  let raw_members = document.members()
+  if raw_members.length() == 0 {
+    return Err(workspace_error("`members` must not be empty"))
+  }
+  let members = []
+  for raw in raw_members {
+    let member_path = match normalize_workspace_member(raw) {
+      Ok(value) => value
+      Err(error) => return Err(error)
+    }
+    if contains(members, member_path) {
+      return Err(workspace_error("duplicate member `\{member_path}`"))
+    }
+    members.push(member_path)
+  }
+  Ok(members)
 }
 
 ///|
@@ -173,7 +114,7 @@ pub async fn discover_workspace_files(
     Err(error) => return Err(error)
   }
   let work_path = workspace_path(root, "moon.work")
-  let content = @fs.read_file(work_path).text() catch {
+  let content = @fs.read_text(work_path) catch {
     error => return Err(Io("failed to read `\{work_path}`: \{Repr(error)}"))
   }
   let members = match parse_workspace_members(content) {

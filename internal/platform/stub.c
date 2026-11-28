@@ -12,6 +12,11 @@ unsigned int bump_get_console_cp() {
 
 void bump_set_console_cp(unsigned int cp) {
 #ifdef _WIN32
-    SetConsoleOutputCP(cp);
+    if (cp != 0) {
+        SetConsoleOutputCP(cp);
+        SetConsoleCP(cp);
+    }
+#else
+    (void)cp;
 #endif
 }

@@ -41,41 +41,8 @@ fn relative_path(cwd : String, path : String) -> String {
 }
 
 ///|
-fn token_text(chars : Array[Char], token : @toml.TomlToken) -> String {
-  String::from_array(chars[token.from:token.to])
-}
-
-///|
-fn decode_string(raw : String) -> Result[String, @model.AppError] {
-  if raw.length() < 2 {
-    return Err(Manifest("unterminated string"))
-  }
-  if raw.has_prefix("'''") || raw.has_prefix("\"\"\"") {
-    return Err(Manifest("multiline strings are not supported here"))
-  }
-  if raw[0] == '\'' && raw[raw.length() - 1] == '\'' {
-    return Ok(raw[1:raw.length() - 1].to_owned())
-  }
-  if raw[0] == '"' && raw[raw.length() - 1] == '"' {
-    let decoded = @json.parse(raw) catch {
-      error =>
-        return Err(Manifest("invalid escaped string `\{raw}`: \{Repr(error)}"))
-    }
-    match decoded {
-      String(value) => return Ok(value)
-      _ => ()
-    }
-  }
-  Err(Manifest("invalid quoted string `\{raw}`"))
-}
-
-///|
 pub fn read_version(content : String) -> Result[String, @model.AppError] {
-  let document = @moon_manifest.parse(
-    Mod,
-    content,
-    path="moon.mod",
-  )
+  let document = @moon_manifest.parse(Mod, content, path="moon.mod")
   if document.diagnostics.length() > 0 {
     return Err(Manifest(document.diagnostics[0].message))
   }
@@ -90,11 +57,7 @@ pub fn update_version(
   content : String,
   version : String,
 ) -> Result[String, @model.AppError] {
-  let document = @moon_manifest.parse(
-    Mod,
-    content,
-    path="moon.mod",
-  )
+  let document = @moon_manifest.parse(Mod, content, path="moon.mod")
   if document.diagnostics.length() > 0 {
     return Err(Manifest(document.diagnostics[0].message))
   }
@@ -105,113 +68,19 @@ pub fn update_version(
 }
 
 ///|
-fn significant_tokens(content : String) -> Array[@toml.TomlToken] {
-  let tokenizer = @toml.TomlTokenizer::new(content)
-  let result = []
-  while tokenizer.next_token() is Some(token) {
-    match token.token_type {
-      Whitespace | Newline | Comment => ()
-      _ => result.push(token)
-    }
-  }
-  result
-}
-
-///|
-fn parse_scripts_object(
-  content : String,
-  tokens : Array[@toml.TomlToken],
-  open_index : Int32,
-) -> Result[@model.LifecycleScripts, @model.AppError] {
-  let chars = content.to_array()
-  let mut scripts = @model.LifecycleScripts::empty()
-  let mut depth = 1
-  let mut i = open_index + 1
-  while i < tokens.length() && depth > 0 {
-    let token = tokens[i]
-    match token.token_type {
-      BraceOpen => {
-        depth += 1
-        i += 1
-      }
-      BraceClose => {
-        depth -= 1
-        i += 1
-      }
-      String | Key if depth == 1 => {
-        let raw_key = token_text(chars, token)
-        let key = if token.token_type is String {
-          match decode_string(raw_key) {
-            Ok(value) => value
-            Err(error) => return Err(error)
-          }
-        } else {
-          raw_key
-        }
-        if i + 2 < tokens.length() &&
-          token_text(chars, tokens[i + 1]) == ":" &&
-          tokens[i + 2].token_type is String {
-          let value = match decode_string(token_text(chars, tokens[i + 2])) {
-            Ok(decoded) => decoded
-            Err(error) => return Err(error)
-          }
-          match key {
-            "preversion" => scripts = { ..scripts, preversion: Some(value), }
-            "version" => scripts = { ..scripts, version: Some(value), }
-            "postversion" => scripts = { ..scripts, postversion: Some(value), }
-            _ => ()
-          }
-          i += 3
-        } else if key == "preversion" ||
-          key == "version" ||
-          key == "postversion" {
-          return Err(Manifest("script `\{key}` must be a quoted string"))
-        } else {
-          i += 1
-        }
-      }
-      _ => i += 1
-    }
-  }
-  if depth != 0 {
-    Err(Manifest("unterminated `options(scripts)` object"))
-  } else {
-    Ok(scripts)
-  }
-}
-
-///|
 pub fn read_scripts(
   content : String,
 ) -> Result[@model.LifecycleScripts, @model.AppError] {
-  let chars = content.to_array()
-  let tokens = significant_tokens(content)
-  for i, token in tokens {
-    if token.token_type is Key && token_text(chars, token) == "options" {
-      if i + 1 >= tokens.length() || token_text(chars, tokens[i + 1]) != "(" {
-        continue
-      }
-      let mut paren_depth = 1
-      let mut j = i + 2
-      while j < tokens.length() && paren_depth > 0 {
-        let raw = token_text(chars, tokens[j])
-        if raw == "(" {
-          paren_depth += 1
-        } else if raw == ")" {
-          paren_depth -= 1
-        } else if paren_depth == 1 &&
-          tokens[j].token_type is Key &&
-          raw == "scripts" &&
-          j + 2 < tokens.length() &&
-          token_text(chars, tokens[j + 1]) == ":" &&
-          tokens[j + 2].token_type is BraceOpen {
-          return parse_scripts_object(content, tokens, j + 2)
-        }
-        j += 1
-      }
-    }
+  let document = @moon_manifest.parse(Mod, content, path="moon.mod")
+  if document.diagnostics.length() > 0 {
+    return Err(Manifest(document.diagnostics[0].message))
   }
-  Ok(@model.LifecycleScripts::empty())
+  let scripts = document.scripts()
+  Ok({
+    preversion: scripts.get("preversion"),
+    version: scripts.get("version"),
+    postversion: scripts.get("postversion"),
+  })
 }
 
 ///|
@@ -359,10 +228,7 @@ async fn read_file(
   path : String,
 ) -> Result[String, @model.AppError] {
   let resolved = resolve_path(cwd, path)
-  try {
-    let data = @fs.read_file(resolved)
-    Ok(data.text())
-  } catch {
+  Ok(@fs.read_text(resolved)) catch {
     error => Err(Io("failed to read `\{path}`: \{Repr(error)}"))
   }
 }
@@ -425,7 +291,11 @@ pub async fn write_edit(
   edit : @model.FileEdit,
 ) -> Result[Unit, @model.AppError] {
   try {
-    @fs.write_file(resolve_path(cwd, edit.path), edit.content)
+    @fs.write_text(
+      resolve_path(cwd, edit.path),
+      edit.content,
+      create_mode=CreateOrTruncate,
+    )
     Ok(())
   } catch {
     error => Err(Io("failed to write `\{edit.path}`: \{Repr(error)}"))

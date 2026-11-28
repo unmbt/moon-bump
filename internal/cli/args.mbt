@@ -14,223 +14,211 @@ pub extend ParsedArgs with Debug::{to_repr}
 pub extend ParsedArgs with Eq::{equal, not_equal}
 
 ///|
-fn first_value(matches : @argparse.Matches, name : String) -> String? {
-  match matches.values.get(name) {
-    Some([value, ..]) => Some(value)
+#derive(Debug, Eq)
+pub(all) enum CliParseOutcome {
+  Help(String)
+  Version(String)
+  Parsed(ParsedArgs)
+}
+
+///|
+pub extend CliParseOutcome with Debug::{to_repr}
+
+///|
+pub extend CliParseOutcome with Eq::{equal, not_equal}
+
+///|
+fn opt_bool(ctx : @cac.Context, key : String) -> Bool? {
+  match ctx.get(key) {
+    Some(True) => Some(true)
+    Some(False) => Some(false)
     _ => None
   }
 }
 
 ///|
-fn inverted_flag(matches : @argparse.Matches, name : String) -> Bool? {
-  matches.flags.get(name).map(fn(value) { !value })
+fn opt_inverted_bool(ctx : @cac.Context, key : String) -> Bool? {
+  opt_bool(ctx, key).map(fn(value) { !value })
+}
+
+///|
+fn build_cli() -> @cac.CAC {
+  let cli = @cac.new(name="moon-bump")
+  cli
+  .option("-a, --all", "Include all changed files")
+  .option(
+    "--git-check", "Require a clean Git working tree (use --no-git-check to skip)",
+  )
+  .option("--sign", "Sign the commit and tag")
+  .option(
+    "--update", "Run moon update after changing files (use --no-update to skip)",
+  )
+  .option(
+    "-p, --push", "Push the commit and release tag (use --no-push to skip)",
+  )
+  .option("-y, --yes", "Skip confirmation")
+  .option("-r, --recursive", "Find moon.mod files recursively")
+  .option(
+    "--select", "Interactively select workspace members and release types",
+  )
+  .option("--verify", "Run Git verification hooks (use --no-verify to skip)")
+  .option("--ignore-scripts", "Ignore lifecycle scripts")
+  .option("-q, --quiet", "Suppress progress output")
+  .option(
+    "--print-commits", "Print commits since the latest tag (use --no-print-commits to skip)",
+  )
+  .option(
+    "-c, --commit <template>",
+    "Commit message template",
+    option_type=String,
+  )
+  .option("--no-commit", "Do not create a commit", negate=false)
+  .option("-t, --tag <template>", "Tag name template", option_type=String)
+  .option("--no-tag", "Do not create a tag", negate=false)
+  .option("--preid <id>", "Prerelease identifier", option_type=String)
+  .option(
+    "--current-version <version>",
+    "Override current version",
+    option_type=String,
+  )
+  .option("--cwd <dir>", "Working directory", option_type=String)
+  .option(
+    "-x, --execute <cmd>",
+    "Command to run after file updates",
+    option_type=String,
+  )
+  .option(
+    "--release <spec>",
+    "Release type or exact version",
+    option_type=String,
+  )
+  .option(
+    "--configFilePath <path>",
+    "Explicit JSON configuration path",
+    option_type=String,
+  )
+  .option(
+    "--config <path>",
+    "Explicit JSON configuration path",
+    option_type=String,
+  )
+  |> ignore
+
+  cli
+  .command(
+    "[...files]",
+    description="Reliable version releases for MoonBit projects",
+  )
+  .example(
+    "  $ moon-bump\n  $ moon-bump patch\n  $ moon-bump minor --no-push\n  $ moon-bump patch moon.mod README.md",
+  )
+  |> ignore
+
+  cli
+  .command(
+    "work [...files]",
+    description="Bump MoonBit workspace members defined in moon.work",
+  )
+  .example(
+    "  $ moon-bump work\n  $ moon-bump work patch\n  $ moon-bump work patch packages/a\n  $ moon-bump work --select\n  $ moon-bump work init [paths...]",
+  )
+  |> ignore
+
+  cli.help().version(VERSION, custom_flags="-V, --version") |> ignore
+  cli
 }
 
 ///|
 pub fn parse_argv(
   values : Array[String],
-) -> Result[ParsedArgs, @model.AppError] {
-  let mut workspace = false
-  let mut workspace_init = false
-  let mut workspace_paths = []
-  let command_values = match values {
-    ["work", "init", .. rest] => {
-      workspace_init = true
-      workspace_paths = rest.to_owned()
-      []
+) -> Result[CliParseOutcome, @model.AppError] {
+  if values is ["work", "init", .. rest] {
+    return Ok(
+      Parsed({
+        raw: @model.RawOptions::empty(),
+        config_path: None,
+        workspace_init: true,
+        workspace_paths: rest.to_owned(),
+      }),
+    )
+  }
+  let cli = build_cli()
+  let outcome = cli.parse(argv=values, run=false) catch {
+    error => return Err(InvalidArgument("failed to parse arguments: \{error}"))
+  }
+  match outcome {
+    Help(text) => Ok(Help(text))
+    Version(_) => Ok(Version(VERSION))
+    Matched(ctx) => {
+      let workspace = ctx.command_name == "work"
+      let positional = ctx.args.copy()
+      let positional_release = match positional {
+        [first, ..] if @model.is_release_input(first) => {
+          ignore(positional.remove(0))
+          Some(first)
+        }
+        _ => None
+      }
+      let release = match ctx.string("release") {
+        Some(value) => Some(value)
+        None => positional_release
+      }
+      let commit : @model.TemplateSetting? = if opt_bool(ctx, "noCommit") ==
+        Some(true) {
+        Some(Disabled)
+      } else {
+        ctx.string("commit").map(fn(value) { Template(value) })
+      }
+      let tag : @model.TemplateSetting? = if opt_bool(ctx, "noTag") ==
+        Some(true) {
+        Some(Disabled)
+      } else {
+        ctx.string("tag").map(fn(value) { Template(value) })
+      }
+      let raw : @model.RawOptions = {
+        release,
+        preid: ctx.string("preid"),
+        commit,
+        tag,
+        sign: opt_bool(ctx, "sign"),
+        push: opt_bool(ctx, "push"),
+        update: opt_bool(ctx, "update"),
+        all: opt_bool(ctx, "all"),
+        no_git_check: opt_inverted_bool(ctx, "gitCheck"),
+        confirm: opt_inverted_bool(ctx, "yes"),
+        no_verify: opt_inverted_bool(ctx, "verify"),
+        files: if positional.length() > 0 {
+          Some(positional)
+        } else {
+          None
+        },
+        cwd: ctx.string("cwd"),
+        ignore_scripts: opt_bool(ctx, "ignoreScripts"),
+        recursive: opt_bool(ctx, "recursive"),
+        workspace: if workspace {
+          Some(true)
+        } else {
+          None
+        },
+        workspace_select: opt_bool(ctx, "select"),
+        print_commits: opt_bool(ctx, "printCommits"),
+        quiet: opt_bool(ctx, "quiet"),
+        current_version: ctx.string("currentVersion"),
+        execute: ctx.string("execute"),
+      }
+      let config_path = match ctx.string("config") {
+        Some(value) => Some(value)
+        None => ctx.string("configFilePath")
+      }
+      Ok(
+        Parsed({ raw, config_path, workspace_init: false, workspace_paths: [], }),
+      )
     }
-    ["work"] => {
-      workspace = true
-      []
-    }
-    ["work", .. rest] => {
-      workspace = true
-      rest.to_owned()
-    }
-    _ => values.copy()
   }
-  if workspace_init {
-    return Ok({
-      raw: @model.RawOptions::empty(),
-      config_path: None,
-      workspace_init: true,
-      workspace_paths,
-    })
-  }
-  let command = @argparse.Command(
-    "moon-bump",
-    version=VERSION,
-    about="Reliable version releases for MoonBit projects",
-    flags=[
-      FlagArg("all", short='a', long="all", about="Include all changed files"),
-      FlagArg(
-        "git-check",
-        long="git-check",
-        about="Require a clean Git working tree",
-        negatable=true,
-      ),
-      FlagArg("sign", long="sign", about="Sign the commit and tag"),
-      FlagArg(
-        "update",
-        long="update",
-        about="Run moon update after changing files",
-        negatable=true,
-      ),
-      FlagArg(
-        "push",
-        short='p',
-        long="push",
-        about="Push the commit and release tag",
-        negatable=true,
-      ),
-      FlagArg("yes", short='y', long="yes", about="Skip confirmation"),
-      FlagArg(
-        "recursive",
-        short='r',
-        long="recursive",
-        about="Find moon.mod files recursively",
-      ),
-      FlagArg(
-        "select",
-        long="select",
-        about="Interactively select workspace members and release types",
-      ),
-      FlagArg(
-        "verify",
-        long="verify",
-        about="Run Git verification hooks",
-        negatable=true,
-      ),
-      FlagArg(
-        "ignore-scripts",
-        long="ignore-scripts",
-        about="Ignore lifecycle scripts",
-      ),
-      FlagArg(
-        "quiet",
-        short='q',
-        long="quiet",
-        about="Suppress progress output",
-      ),
-      FlagArg(
-        "print-commits",
-        long="print-commits",
-        about="Print commits since the latest tag",
-        negatable=true,
-      ),
-      FlagArg("no-commit", long="no-commit", about="Do not create a commit"),
-      FlagArg("no-tag", long="no-tag", about="Do not create a tag"),
-    ],
-    options=[
-      OptionArg("preid", long="preid", about="Prerelease identifier"),
-      OptionArg(
-        "commit",
-        short='c',
-        long="commit",
-        about="Commit message template",
-      ),
-      OptionArg("tag", short='t', long="tag", about="Tag name template"),
-      OptionArg(
-        "current-version",
-        long="current-version",
-        about="Override current version",
-      ),
-      OptionArg("cwd", long="cwd", about="Working directory"),
-      OptionArg(
-        "execute",
-        short='x',
-        long="execute",
-        about="Command to run after file updates",
-      ),
-      OptionArg(
-        "release",
-        long="release",
-        about="Release type or exact version",
-      ),
-      OptionArg(
-        "configFilePath",
-        long="configFilePath",
-        about="Explicit JSON configuration path",
-      ),
-      OptionArg(
-        "config",
-        long="config",
-        about="Explicit JSON configuration path",
-      ),
-    ],
-    positionals=[PositionArg("files", num_args=ValueRange(lower=0, upper=9999))],
-  )
-  let matches = command.parse(argv=command_values[:]) catch {
-    error =>
-      return Err(InvalidArgument("failed to parse arguments: \{Repr(error)}"))
-  }
-  let positional = match matches.values.get("files") {
-    Some(value) => value.copy()
-    None => []
-  }
-  let positional_release = match positional {
-    [first, ..] if @model.is_release_input(first) => {
-      ignore(positional.remove(0))
-      Some(first)
-    }
-    _ => None
-  }
-  let release = match first_value(matches, "release") {
-    Some(value) => Some(value)
-    None => positional_release
-  }
-  let commit : @model.TemplateSetting? = if matches.flags.get("no-commit") ==
-    Some(true) {
-    Some(Disabled)
-  } else {
-    first_value(matches, "commit").map(fn(value) { Template(value) })
-  }
-  let tag : @model.TemplateSetting? = if matches.flags.get("no-tag") ==
-    Some(true) {
-    Some(Disabled)
-  } else {
-    first_value(matches, "tag").map(fn(value) { Template(value) })
-  }
-  let raw : @model.RawOptions = {
-    release,
-    preid: first_value(matches, "preid"),
-    commit,
-    tag,
-    sign: matches.flags.get("sign"),
-    push: matches.flags.get("push"),
-    update: matches.flags.get("update"),
-    all: matches.flags.get("all"),
-    no_git_check: inverted_flag(matches, "git-check"),
-    confirm: inverted_flag(matches, "yes"),
-    no_verify: inverted_flag(matches, "verify"),
-    files: if positional.length() > 0 {
-      Some(positional)
-    } else {
-      None
-    },
-    cwd: first_value(matches, "cwd"),
-    ignore_scripts: matches.flags.get("ignore-scripts"),
-    recursive: matches.flags.get("recursive"),
-    workspace: if workspace {
-      Some(true)
-    } else {
-      None
-    },
-    workspace_select: matches.flags.get("select"),
-    print_commits: matches.flags.get("print-commits"),
-    quiet: matches.flags.get("quiet"),
-    current_version: first_value(matches, "current-version"),
-    execute: first_value(matches, "execute"),
-  }
-  let config_path = match first_value(matches, "config") {
-    Some(value) => Some(value)
-    None => first_value(matches, "configFilePath")
-  }
-  Ok({ raw, config_path, workspace_init: false, workspace_paths: [], })
 }
 
 ///|
-pub fn parse_args() -> Result[ParsedArgs, @model.AppError] {
+pub fn parse_args() -> Result[CliParseOutcome, @model.AppError] {
   let argv = @env.args()
   parse_argv(if argv.length() > 1 { argv[1:].to_owned() } else { [] })
 }

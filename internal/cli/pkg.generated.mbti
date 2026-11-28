@@ -3,29 +3,41 @@ package "unmbt/moon-bump/internal/cli"
 
 import {
   "moonbitlang/core/debug",
+  "unmbt/clack/ansi",
+  "unmbt/clack/prompts",
   "unmbt/moon-bump/internal/model",
 }
 
 // Values
-pub fn confirm_plan(@model.ReleasePlan) -> Result[Bool, @model.AppError]
+pub async fn confirm_plan(@model.ReleasePlan, session? : @prompts.Session) -> Result[Bool, @model.AppError]
 
-pub fn parse_args() -> Result[ParsedArgs, @model.AppError]
+pub fn parse_args() -> Result[CliParseOutcome, @model.AppError]
 
-pub fn parse_argv(Array[String]) -> Result[ParsedArgs, @model.AppError]
+pub fn parse_argv(Array[String]) -> Result[CliParseOutcome, @model.AppError]
 
-pub fn print_commits(Array[@model.Commit]) -> Unit
+pub fn print_commits(Array[@model.Commit], styler? : @ansi.Styler) -> Unit
 
-pub fn prompt_release(@model.ReleaseContext) -> Result[@model.ReleaseSpec, @model.AppError]
+pub async fn prompt_release(@model.ReleaseContext, session? : @prompts.Session) -> Result[@model.ReleaseSpec, @model.AppError]
 
-pub fn prompt_workspace_release(@model.ReleaseContext) -> Result[@model.ReleaseSpec, @model.AppError]
+pub async fn prompt_workspace_release(@model.ReleaseContext, session? : @prompts.Session) -> Result[@model.ReleaseSpec, @model.AppError]
 
-pub fn prompt_workspace_selection(Array[@model.ReleaseContext]) -> Result[Array[@model.WorkspaceBump], @model.AppError]
+pub async fn prompt_workspace_selection(Array[@model.ReleaseContext], session? : @prompts.Session) -> Result[Array[@model.WorkspaceBump], @model.AppError]
 
 pub fn report_progress(@model.ProgressEvent, Bool) -> Unit
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CliParseOutcome {
+  Help(String)
+  Version(String)
+  Parsed(ParsedArgs)
+}
+pub fn CliParseOutcome::equal(Self, Self) -> Bool
+pub fn CliParseOutcome::not_equal(Self, Self) -> Bool
+pub fn CliParseOutcome::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ParsedArgs {
   raw : @model.RawOptions

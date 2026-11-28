@@ -1,11 +1,29 @@
 ///|
+test "CLI help and bare version outcomes work cleanly" {
+  guard parse_argv(["--help"]) is Ok(Help(help_text)) else {
+    fail("expected help output")
+  }
+  assert_true(help_text.contains("moon-bump"))
+  assert_true(help_text.contains("work"))
+
+  guard parse_argv(["work", "--help"]) is Ok(Help(work_help)) else {
+    fail("expected work help output")
+  }
+  assert_true(work_help.contains("work"))
+  assert_true(work_help.contains("--select"))
+
+  assert_eq(parse_argv(["-V"]), Ok(Version(VERSION)))
+  assert_eq(parse_argv(["--version"]), Ok(Version(VERSION)))
+}
+
+///|
 test "CLI maps reliability flags and positional release" {
   let parsed = parse_argv([
     "patch", "README.md", "--sign", "--no-push", "--update", "--all", "--no-git-check",
     "--yes", "--no-verify", "--ignore-scripts", "--recursive", "--quiet", "--no-print-commits",
     "--current-version", "1.2.3", "--cwd", "project", "--commit", "ship %s", "--no-tag",
   ])
-  guard parsed is Ok(value) else { fail("expected parsed arguments") }
+  guard parsed is Ok(Parsed(value)) else { fail("expected parsed arguments") }
   let raw = value.raw
   assert_eq(raw.release, Some("patch"))
   assert_eq(raw.files, Some(["README.md"]))
@@ -18,17 +36,34 @@ test "CLI maps reliability flags and positional release" {
   assert_true(raw.sign == Some(true) && raw.ignore_scripts == Some(true))
   assert_eq(raw.recursive, Some(true))
   assert_true(raw.no_git_check == Some(true) && raw.no_verify == Some(true))
+  assert_eq(raw.confirm, Some(false))
+}
+
+///|
+test "CLI leaves unspecified flags as None for config merging" {
+  guard parse_argv([]) is Ok(Parsed(parsed)) else {
+    fail("expected empty parsed args")
+  }
+  let raw = parsed.raw
+  assert_eq(raw.push, None)
+  assert_eq(raw.no_git_check, None)
+  assert_eq(raw.no_verify, None)
+  assert_eq(raw.print_commits, None)
+  assert_eq(raw.commit, None)
+  assert_eq(raw.tag, None)
+  assert_eq(raw.confirm, None)
 }
 
 ///|
 test "CLI requires values for commit and tag" {
   assert_true(parse_argv(["patch", "--commit"]) is Err(_))
   assert_true(parse_argv(["patch", "--tag"]) is Err(_))
+  assert_true(parse_argv(["--unknown-flag"]) is Err(_))
 }
 
 ///|
 test "CLI maps work releases to workspace mode" {
-  guard parse_argv(["work", "minor", "--yes"]) is Ok(parsed) else {
+  guard parse_argv(["work", "minor", "--yes"]) is Ok(Parsed(parsed)) else {
     fail("expected workspace arguments")
   }
   assert_eq(parsed.raw.release, Some("minor"))
@@ -38,7 +73,7 @@ test "CLI maps work releases to workspace mode" {
 
 ///|
 test "CLI opens the workspace release prompt without a release argument" {
-  guard parse_argv(["work"]) is Ok(parsed) else {
+  guard parse_argv(["work"]) is Ok(Parsed(parsed)) else {
     fail("expected workspace prompt arguments")
   }
   assert_eq(parsed.raw.release, None)
@@ -47,7 +82,8 @@ test "CLI opens the workspace release prompt without a release argument" {
 
 ///|
 test "CLI maps workspace member selection" {
-  guard parse_argv(["work", "patch", "packages/a", "--select"]) is Ok(parsed) else {
+  guard parse_argv(["work", "patch", "packages/a", "--select"])
+    is Ok(Parsed(parsed)) else {
     fail("expected workspace selection arguments")
   }
   assert_eq(parsed.raw.files, Some(["packages/a"]))
@@ -57,7 +93,7 @@ test "CLI maps workspace member selection" {
 ///|
 test "CLI workspace selection without a member has no explicit files" {
   guard parse_argv(["work", "--select", "--cwd", "workspace", "--yes"])
-    is Ok(parsed) else {
+    is Ok(Parsed(parsed)) else {
     fail("expected workspace selector arguments")
   }
   assert_eq(parsed.raw.files, None)
@@ -65,7 +101,8 @@ test "CLI workspace selection without a member has no explicit files" {
 
 ///|
 test "CLI preserves work init paths for Moon delegation" {
-  guard parse_argv(["work", "init", "packages/a", "packages/b"]) is Ok(parsed) else {
+  guard parse_argv(["work", "init", "packages/a", "packages/b"])
+    is Ok(Parsed(parsed)) else {
     fail("expected workspace init arguments")
   }
   assert_true(parsed.workspace_init)

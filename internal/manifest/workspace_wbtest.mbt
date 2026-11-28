@@ -1,6 +1,6 @@
 ///|
 test "workspace parser accepts the MoonBit members array" {
-  let content = "# workspace\nmembers = [\n  \".\",\n  \"./examples\",\n]\n"
+  let content = "// workspace\nmembers = [\n  \".\",\n  \"./examples\",\n]\n"
   assert_eq(parse_workspace_members(content), Ok([".", "examples"]))
 }
 
@@ -32,11 +32,11 @@ test "workspace member selection resolves a single manifest" {
 async test "workspace discovery walks upward and resolves member moon.mod files" {
   let root = "_build/moon-bump-tests/workspace-discovery"
   if @fs.exists(root) {
-    @fs.rmdir(root, recursive=true)
+    @fs.remove(root, recursive=true)
   }
   @fs.mkdir(root + "/packages/a", recursive=true)
   @fs.mkdir(root + "/packages/b", recursive=true)
-  @fs.write_file(
+  @fs.write_text(
     root + "/moon.work",
     "members = [\".\", \"./packages/a\", \"packages/b\"]\n",
     create_mode=CreateOrTruncate,
@@ -47,12 +47,12 @@ async test "workspace discovery walks upward and resolves member moon.mod files"
       root + "/packages/a/moon.mod",
       root + "/packages/b/moon.mod",
     ] {
-    @fs.write_file(path, "version = \"1.0.0\"\n", create_mode=CreateOrTruncate)
+    @fs.write_text(path, "version = \"1.0.0\"\n", create_mode=CreateOrTruncate)
   }
   guard discover_workspace_files(root + "/packages/a") is Ok((workspace, files)) else {
     fail("expected workspace discovery")
   }
   assert_true(workspace.has_suffix("workspace-discovery"))
   assert_eq(files, ["moon.mod", "packages/a/moon.mod", "packages/b/moon.mod"])
-  @fs.rmdir(root, recursive=true)
+  @fs.remove(root, recursive=true)
 }

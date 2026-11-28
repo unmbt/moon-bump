@@ -27,8 +27,8 @@ test "manifest version must be present and unique" {
 }
 
 ///|
-test "lifecycle scripts handle escaped and literal strings" {
-  let content = "version = \"1.0.0\"\noptions(scripts: {\"preversion\": \"echo \\\"pre\\\"\", 'version': 'moon test', \"postversion\": \"echo done\"})\n"
+test "lifecycle scripts handle escaped strings" {
+  let content = "version = \"1.0.0\"\noptions(scripts: {\"preversion\": \"echo \\\"pre\\\"\", \"version\": \"moon test\", \"postversion\": \"echo done\"})\n"
   guard read_scripts(content) is Ok(scripts) else { fail("expected scripts") }
   assert_eq(scripts.preversion, Some("echo \"pre\""))
   assert_eq(scripts.version, Some("moon test"))
@@ -48,39 +48,39 @@ test "text updates only replace version-number boundaries" {
 async test "recursive discovery includes untracked manifests and excludes generated trees" {
   let root = "_build/moon-bump-tests/manifest-discovery"
   if @fs.exists(root) {
-    @fs.rmdir(root, recursive=true)
+    @fs.remove(root, recursive=true)
   }
   @fs.mkdir(root + "/packages/a", recursive=true)
   @fs.mkdir(root + "/.git/hidden", recursive=true)
   @fs.mkdir(root + "/_build/hidden", recursive=true)
   @fs.mkdir(root + "/.mooncakes/hidden", recursive=true)
   @fs.mkdir(root + "/fixtures/hidden", recursive=true)
-  @fs.write_file(
+  @fs.write_text(
     root + "/moon.mod",
     "version = \"1.0.0\"",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/packages/a/moon.mod",
     "version = \"1.0.0\"",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/.git/hidden/moon.mod",
     "version = \"1.0.0\"",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/_build/hidden/moon.mod",
     "version = \"1.0.0\"",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/.mooncakes/hidden/moon.mod",
     "version = \"1.0.0\"",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/fixtures/hidden/moon.mod",
     "version = \"1.0.0\"",
     create_mode=CreateOrTruncate,
@@ -92,6 +92,6 @@ async test "recursive discovery includes untracked manifests and excludes genera
     files_explicit: false,
   }
   let result = discover_files(options)
-  @fs.rmdir(root, recursive=true)
+  @fs.remove(root, recursive=true)
   assert_eq(result, Ok(["moon.mod", "packages/a/moon.mod"]))
 }

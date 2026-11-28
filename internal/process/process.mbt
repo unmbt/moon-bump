@@ -25,13 +25,15 @@ pub async fn run_checked(
   cwd : String,
 ) -> Result[Unit, @model.AppError] {
   let rendered = command_context(command, args, cwd)
-  let exit_code = @async_process.run(command, args, cwd~) catch {
+  let result = @async_process.run(command, args, cwd~, accepted_exit_code=_ => {
+    true
+  }) catch {
     error => return Err(Io("failed to start \{rendered}: \{Repr(error)}"))
   }
-  if exit_code == 0 {
+  if result.exit_code == 0 {
     Ok(())
   } else {
-    Err(CommandFailed(rendered, exit_code))
+    Err(CommandFailed(rendered, result.exit_code))
   }
 }
 
@@ -42,16 +44,19 @@ pub async fn capture(
   cwd : String,
 ) -> Result[(Int32, String, String), @model.AppError] {
   let rendered = command_context(command, args, cwd)
-  let (exit_code, stdout, stderr) = @async_process.collect_output(
+  let result = @async_process.run(
     command,
     args,
+    stdout=Collect,
+    stderr=Collect,
     cwd~,
+    accepted_exit_code=_ => true,
   ) catch {
     error => return Err(Io("failed to start \{rendered}: \{Repr(error)}"))
   }
-  let out_text = stdout.text() catch { _ => "" }
-  let err_text = stderr.text() catch { _ => "" }
-  Ok((exit_code, out_text, err_text))
+  let out_text = result.stdout_text() catch { _ => "" }
+  let err_text = result.stderr_text() catch { _ => "" }
+  Ok((result.exit_code, out_text, err_text))
 }
 
 ///|

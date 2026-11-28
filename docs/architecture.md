@@ -16,13 +16,13 @@
 | 领域 | 选型 | 说明 |
 |------|------|------|
 | 语言 | MoonBit | native target，编译为平台原生二进制 |
-| 异步模型 | `moonbitlang/async` | 用于子进程和文件 I/O |
+| 异步模型 | `moonbitlang/core/async` | 用于子进程和文件 I/O |
 | 版本解析 | `mizchi/semver` | SemVer 解析与版本号计算 |
-| TOML 解析 | `mizchi/syntree/toml` | Tokenizer 级别精确编辑 moon.mod |
-| TUI 交互 | `mizchi/tui` | 终端输入/输出 |
-| 参数解析 | `moonbitlang/core/argparse` | CLI 参数解析 |
-| 子进程 | `moonbitlang/async/process` | 执行 Git 命令和 shell 脚本 |
-| 文件系统 | `moonbitlang/async/fs` | 文件读写和目录遍历 |
+| 清单解析 | `unmbt/moon-manifest` | 官方 AST 级别无损解析与编辑 `moon.mod` / `moon.work` |
+| TUI 交互 | `unmbt/clack` | 流式终端输入/输出（`CustomLines` 保持 `bumpp` 风格） |
+| 参数解析 | `unmbt/cac` | 声明式 CLI 命令与参数解析 |
+| 子进程 | `moonbitlang/core/async/process` | 执行 Git 命令和 shell 脚本 |
+| 文件系统 | `moonbitlang/core/async/fs` | 文件读写和目录遍历 |
 
 ## 3. 整体架构图
 
@@ -50,12 +50,12 @@ graph TB
     end
 
     subgraph "外部依赖"
-        ARGPARSE["@argparse"]
+        CAC["@cac"]
         SEMVER["@semver"]
-        TOML["@toml"]
-        ASYNC["@async/process"]
-        FS["@async/fs"]
-        TUI["@tui"]
+        MMANIFEST["@moon_manifest"]
+        ASYNC["@async_process"]
+        FS["@fs"]
+        CLACK["@clack"]
     end
 
     CMD --> CLI
@@ -64,8 +64,8 @@ graph TB
     CMD --> PLATFORM
 
     CLI --> MODEL
-    CLI --> ARGPARSE
-    CLI --> TUI
+    CLI --> CAC
+    CLI --> CLACK
     CONFIG --> MODEL
     CONFIG --> SEMVER
 
@@ -77,7 +77,7 @@ graph TB
     GIT --> MODEL
     GIT --> PROCESS
     MANIFEST --> MODEL
-    MANIFEST --> TOML
+    MANIFEST --> MMANIFEST
     MANIFEST --> FS
     PROCESS --> MODEL
     PROCESS --> ASYNC
@@ -114,15 +114,15 @@ graph TB
 
 | bumpp (TypeScript) | moon-bump (MoonBit) | 差异说明 |
 |---|---|---|
-| `src/cli/parse-args.ts` + `cac` | `internal/cli/args.mbt` + `@argparse` | 不同的参数解析库 |
+| `src/cli/parse-args.ts` + `cac` | `internal/cli/args.mbt` + `unmbt/cac` | 同风格声明式参数解析 |
 | `src/config.ts` + `unconfig` | `internal/config/config.mbt` + JSON 解析 | moon-bump 仅支持 JSON 配置 |
 | `src/version-bump.ts` (主流程) | `internal/workflow/workflow.mbt` | 相同的 pipeline 模型 |
 | `src/operation.ts` (OOP 状态管理) | `internal/model/types.mbt` (纯数据) | 函数式 vs 面向对象 |
-| `package.json` / `deno.json` | `moon.mod` (TOML) | 不同的生态清单格式 |
-| `jsonc-parser` JSON 编辑 | `@toml` tokenizer 精确编辑 | 清单格式差异 |
+| `package.json` / `deno.json` | `moon.mod` / `moon.work` | 不同的生态清单格式 |
+| `jsonc-parser` JSON 编辑 | `unmbt/moon-manifest` AST 字节范围编辑 | 清单格式差异 |
 | `npm install` | `moon update` | 不同的依赖管理器 |
-| `tinyexec` | `@async_process` | 不同的子进程库 |
-| `prompts` (交互式) | `@tui` (交互式) | 不同的终端交互库 |
+| `tinyexec` | `moonbitlang/core/async/process` | 不同的子进程库 |
+| `prompts` (交互式) | `unmbt/clack` (`CustomLines`) | 保持 `bumpp` 交互体验 |
 | `package.json scripts` | `moon.mod options(scripts: {...})` | 不同的生命周期脚本源 |
 
 ## 6. 关键设计决策

@@ -50,7 +50,7 @@ async test "push_tag uses the configured remote and pushes only one tag" {
   let repo = root + "/repo"
   must_run("git", ["config", "user.name", "Moon Bump Test"], repo)
   must_run("git", ["config", "user.email", "moon-bump@example.invalid"], repo)
-  @fs.write_file(
+  @fs.write_text(
     repo + "/README.md",
     "release test\n",
     create_mode=CreateOrTruncate,

@@ -1,11 +1,16 @@
 import {
   "unmbt/moon-bump/internal/model",
-  "moonbitlang/core/argparse",
+  "unmbt/cac",
+  "unmbt/clack/ansi" @clack_ansi,
+  "unmbt/clack/core" @clack_core,
+  "unmbt/clack/prompts" @clack_prompts,
+  "unmbt/clack/term" @clack_term,
   "moonbitlang/core/env",
-  "mizchi/tui",
-  "mizchi/tui/vnode",
-  "mizchi/tui/render",
 }
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
 
 supported_targets = "native"
 

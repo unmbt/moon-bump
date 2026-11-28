@@ -1,17 +1,40 @@
 ///|
-fn pr(s : String) -> Unit {
-  @tui.print_raw(s)
+fn default_session() -> @clack_prompts.Session {
+  Session(non_interactive=Fail)
 }
 
 ///|
-fn prln(s : String) -> Unit {
-  pr(s + "\n")
+fn resolve_session(session : @clack_prompts.Session?) -> @clack_prompts.Session {
+  match session {
+    Some(s) => s
+    None => default_session()
+  }
 }
 
 ///|
-fn cleanup_terminal() -> Unit {
-  @tui.cleanup_stdin()
-  pr(@render.ansi_show_cursor())
+fn default_styler() -> @clack_ansi.Styler {
+  let term = @clack_term.default_terminal()
+  let level = @clack_ansi.detect_color_level(is_tty=term.is_tty(), env_lookup=fn(
+    key,
+  ) {
+    term.env_get(key)
+  })
+  Styler(level~)
+}
+
+///|
+fn ensure_interactive(
+  session : @clack_prompts.Session,
+) -> Result[Unit, @model.AppError] {
+  if !session.is_interactive() {
+    Err(
+      Io(
+        "interactive terminal required (pass an explicit release and --yes for non-interactive runs)",
+      ),
+    )
+  } else {
+    Ok(())
+  }
 }
 
 ///|
@@ -223,37 +246,41 @@ fn workspace_change_text(bump : @model.WorkspaceBump) -> String {
 }
 
 ///|
-fn clear_rendered_lines(lines_rendered : Int32) -> Unit {
-  for _ in 0..<lines_rendered {
-    pr(@render.ansi_move_up() + "\r" + @render.ansi_clear_line())
-  }
-}
-
-///|
 fn commit_type_style(type_ : String) -> (String, Bool) {
   match type_ {
-    "feat" | "feature" => (@render.ansi_fg_green(), true)
-    "refactor" | "style" => (@render.ansi_fg_cyan(), true)
-    "docs" | "doc" | "types" | "type" => (@render.ansi_fg_blue(), true)
-    "chore" | "ci" | "build" | "deps" | "dev" => (@render.ansi_fg_gray(), false)
-    "fix" | "test" => (@render.ansi_fg_yellow(), true)
-    "perf" => (@render.ansi_fg_magenta(), true)
-    "revert" | "breaking" => (@render.ansi_fg_red(), true)
-    _ => (@render.ansi_fg_white(), true)
+    "feat" | "feature" => ("green", true)
+    "refactor" | "style" => ("cyan", true)
+    "docs" | "doc" | "types" | "type" => ("blue", true)
+    "chore" | "ci" | "build" | "deps" | "dev" => ("gray", false)
+    "fix" | "test" => ("yellow", true)
+    "perf" => ("magenta", true)
+    "revert" | "breaking" => ("red", true)
+    _ => ("white", true)
   }
 }
 
 ///|
-fn ansi_text(text : String, color : String, bold : Bool) -> String {
-  color +
-  (if bold { @render.ansi_bold() } else { "" }) +
-  text +
-  @render.ansi_reset()
-}
-
-///|
-fn gray_text(text : String) -> String {
-  ansi_text(text, @render.ansi_fg_gray(), false)
+fn style_text(
+  styler : @clack_ansi.Styler,
+  text : String,
+  color : String,
+  bold : Bool,
+) -> String {
+  let colored = match color {
+    "green" => styler.green(text)
+    "cyan" => styler.cyan(text)
+    "blue" => styler.blue(text)
+    "gray" => styler.gray(text)
+    "yellow" => styler.yellow(text)
+    "magenta" => styler.magenta(text)
+    "red" => styler.red(text)
+    _ => styler.white(text)
+  }
+  if bold {
+    styler.bold(colored)
+  } else {
+    colored
+  }
 }
 
 ///|
@@ -262,24 +289,26 @@ fn padded_commit_type(type_label : String, max_type_len : Int32) -> String {
 }
 
 ///|
-pub fn print_commits(commits : Array[@model.Commit]) -> Unit {
+pub fn print_commits(
+  commits : Array[@model.Commit],
+  styler? : @clack_ansi.Styler,
+) -> Unit {
+  let s = match styler {
+    Some(value) => value
+    None => default_styler()
+  }
   if commits.length() == 0 {
-    prln("")
-    prln(
-      ansi_text("i", @render.ansi_fg_blue(), false) +
-      gray_text(" No commits since the latest tag"),
-    )
-    prln("")
+    println("")
+    println(s.blue("i") + s.gray(" No commits since the latest tag"))
+    println("")
     return
   }
-  prln("")
-  prln(
-    ansi_text(commits.length().to_string(), @render.ansi_fg_green(), true) +
-    @render.ansi_bold() +
-    " commits since the latest tag:" +
-    @render.ansi_reset(),
+  println("")
+  println(
+    s.bold(s.green(commits.length().to_string())) +
+    s.bold(" commits since the latest tag:"),
   )
-  prln("")
+  println("")
   let mut max_type_len = 0
   let mut max_scope_len = 0
   for commit in commits {
@@ -309,381 +338,752 @@ pub fn print_commits(commits : Array[@model.Commit]) -> Unit {
         ""
       }
     } else {
-      gray_text("(") +
+      s.gray("(") +
       commit.scope +
-      gray_text(")") +
+      s.gray(")") +
       " ".repeat(max_scope_len - commit.scope.length())
     }
     let message = if type_bold {
       commit.description
     } else {
-      gray_text(commit.description)
+      s.gray(commit.description)
     }
-    prln(
-      gray_text(short_hash) +
+    println(
+      s.gray(short_hash) +
       " " +
-      ansi_text(padded_type, type_color, type_bold) +
+      style_text(s, padded_type, type_color, type_bold) +
       " " +
       scope +
-      gray_text(":") +
+      s.gray(":") +
       " " +
       message,
     )
   }
-  prln("")
+  println("")
 }
 
 ///|
-priv enum ReleasePromptResult {
-  Selected(@model.ReleaseSpec)
-  Back
+fn format_choice_line(
+  styler : @clack_ansi.Styler,
+  label : String,
+  candidate : String,
+  focused : Bool,
+) -> String {
+  let suffix = if candidate == "" { "" } else { " " + candidate }
+  let pad = if label.length() < 13 { 13 - label.length() } else { 0 }
+  let text = " ".repeat(pad) + label + suffix
+  if focused {
+    styler.cyan("> ") + styler.bold(styler.cyan(text))
+  } else {
+    styler.gray("  " + text)
+  }
 }
 
 ///|
-fn prompt_release_mode(
+fn is_ctrl_c(ev : @clack_core.KeyEvent) -> Bool {
+  ev.ctrl && (ev.code == Char('c') || ev.code == Char('C'))
+}
+
+///|
+fn resolved_summary_label(
+  context : @model.ReleaseContext,
+  release : @model.ReleaseSpec,
+) -> String {
+  match
+    @model.resolve_version(
+      context.current_version,
+      release,
+      context.options.preid,
+      context.commits,
+    ) {
+    Ok(value) => value
+    Err(_) =>
+      match release {
+        Exact(value) => value
+        _ => "unavailable"
+      }
+  }
+}
+
+///|
+priv struct ReleasePromptModel {
+  context : @model.ReleaseContext
+  choices : Array[(@model.ReleaseSpec?, String, String)]
+  styler : @clack_ansi.Styler
+  mut cursor : Int32
+  mut step : Int32
+  mut custom_input : String
+  mut error_msg : String?
+  mut phase : @clack_core.PromptPhase
+  mut resolved_summary : String?
+}
+
+///|
+fn ReleasePromptModel::view(self : ReleasePromptModel) -> @clack_core.FrameSpec {
+  let s = self.styler
+  if self.phase is Cancelled {
+    return {
+      phase: Cancelled,
+      message: "",
+      body: CustomLines(
+        header=[],
+        lines=[],
+        cursor_line=None,
+        footer=[],
+        clear_on_submit=true,
+      ),
+      submitted_summary: None,
+      with_guide: false,
+      max_rows: None,
+    }
+  }
+  if self.phase is Submitted {
+    let answer = self.resolved_summary.unwrap_or("")
+    let summary_line = s.green("* ") + s.bold("Bump version ") + s.cyan(answer)
+    return {
+      phase: Submitted,
+      message: "",
+      body: CustomLines(
+        header=[],
+        lines=[summary_line],
+        cursor_line=None,
+        footer=[],
+        clear_on_submit=false,
+      ),
+      submitted_summary: None,
+      with_guide: false,
+      max_rows: None,
+    }
+  }
+  let header : Array[String] = [
+    "",
+    s.bold(s.cyan("Bump version")),
+    s.gray("↑/↓ move  Enter select  Ctrl+C cancel"),
+    "",
+  ]
+  let lines : Array[String] = []
+  let cursor_line : Int32 = if self.step == 0 {
+    lines.push(
+      s.yellow("? ") +
+      s.bold("Current version \{self.context.current_version} »"),
+    )
+    for index, choice in self.choices {
+      let (_, label, candidate) = choice
+      lines.push(format_choice_line(s, label, candidate, index == self.cursor))
+    }
+    self.cursor + 1
+  } else {
+    lines.push(
+      s.yellow("? ") +
+      s.bold("Enter the new version number: ") +
+      self.custom_input +
+      s.gray("█"),
+    )
+    match self.error_msg {
+      Some(msg) => lines.push(s.red(msg))
+      None => ()
+    }
+    0
+  }
+  {
+    phase: self.phase,
+    message: "",
+    body: CustomLines(
+      header~,
+      lines~,
+      cursor_line=Some(cursor_line),
+      footer=[],
+      clear_on_submit=false,
+    ),
+    submitted_summary: None,
+    with_guide: false,
+    max_rows: None,
+  }
+}
+
+///|
+fn ReleasePromptModel::on_key(
+  self : ReleasePromptModel,
+  ev : @clack_core.KeyEvent,
+) -> @clack_core.PromptOutcome[@model.ReleaseSpec]? {
+  if is_ctrl_c(ev) {
+    self.phase = Cancelled
+    return Some(Cancelled)
+  }
+  if self.phase is Initial {
+    self.phase = Active
+  }
+  if self.step == 0 {
+    match ev.code {
+      Escape | Left => {
+        self.phase = Cancelled
+        return Some(Cancelled)
+      }
+      Up => self.cursor = previous_cursor(self.cursor, self.choices.length())
+      Down => self.cursor = next_cursor(self.cursor, self.choices.length())
+      Char('k') if !ev.ctrl && !ev.alt =>
+        self.cursor = previous_cursor(self.cursor, self.choices.length())
+      Char('j') if !ev.ctrl && !ev.alt =>
+        self.cursor = next_cursor(self.cursor, self.choices.length())
+      Enter =>
+        if self.cursor == self.choices.length() - 1 {
+          self.step = 1
+          self.error_msg = None
+        } else {
+          match self.choices[self.cursor].0 {
+            Some(release) => {
+              self.resolved_summary = Some(
+                resolved_summary_label(self.context, release),
+              )
+              self.phase = Submitted
+              return Some(Submitted(release))
+            }
+            None => {
+              self.step = 1
+              self.error_msg = None
+            }
+          }
+        }
+      _ => ()
+    }
+  } else {
+    match ev.code {
+      Escape => {
+        self.step = 0
+        self.error_msg = None
+      }
+      Backspace =>
+        if self.custom_input.length() > 0 {
+          self.custom_input = remove_last_char(self.custom_input)
+          self.error_msg = None
+        }
+      Enter => {
+        let trimmed = self.custom_input.trim().to_owned()
+        if trimmed.length() == 0 {
+          self.phase = Cancelled
+          return Some(Cancelled)
+        }
+        match @model.parse_release(trimmed) {
+          Ok(release) => {
+            self.resolved_summary = Some(
+              resolved_summary_label(self.context, release),
+            )
+            self.phase = Submitted
+            return Some(Submitted(release))
+          }
+          Err(err) => self.error_msg = Some(err.message())
+        }
+      }
+      Char(c) if !ev.ctrl && !ev.alt => {
+        self.custom_input = self.custom_input + c.to_string()
+        self.error_msg = None
+      }
+      Paste(text) => {
+        self.custom_input = self.custom_input +
+          text.replace_all(old="\r", new="").replace_all(old="\n", new="")
+        self.error_msg = None
+      }
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
+fn ReleasePromptModel::as_adapter(
+  self : ReleasePromptModel,
+) -> @clack_core.PromptAdapter[@model.ReleaseSpec] {
+  PromptAdapter(on_key=fn(ev, _) { self.on_key(ev) }, view=fn() { self.view() })
+}
+
+///|
+async fn prompt_release_mode(
   context : @model.ReleaseContext,
   show_candidates : Bool,
-  show_summary : Bool,
-) -> Result[ReleasePromptResult, @model.AppError] {
-  let choices = release_choices(context, show_candidates)
-  let mut cursor = 0
-  let mut lines_rendered = 0
-  let mut running = true
-  let mut selected_idx = -1
-  let mut step = 0
-  let mut custom_input = ""
-  let mut went_back = false
-  pr(@render.ansi_hide_cursor())
-  prln("")
-  prln(
-    @render.ansi_bold() +
-    @render.ansi_fg_cyan() +
-    "Bump version" +
-    @render.ansi_reset(),
+  session : @clack_prompts.Session?,
+) -> Result[@model.ReleaseSpec, @model.AppError] {
+  let s = resolve_session(session)
+  match ensure_interactive(s) {
+    Ok(_) => ()
+    Err(err) => return Err(err)
+  }
+  let model : ReleasePromptModel = {
+    context,
+    choices: release_choices(context, show_candidates),
+    styler: s.styler,
+    cursor: 0,
+    step: 0,
+    custom_input: "",
+    error_msg: None,
+    phase: Initial,
+    resolved_summary: None,
+  }
+  let outcome = @clack_prompts.run_prompt(model.as_adapter(), session=s) catch {
+    EndOfInput => return Err(Aborted)
+    NotInteractive(msg) | IoFailure(msg) => return Err(Io(msg))
+  }
+  match outcome {
+    Submitted(release) => Ok(release)
+    Cancelled | StepBack => Err(Aborted)
+  }
+}
+
+///|
+pub async fn prompt_release(
+  context : @model.ReleaseContext,
+  session? : @clack_prompts.Session,
+) -> Result[@model.ReleaseSpec, @model.AppError] {
+  prompt_release_mode(context, true, session)
+}
+
+///|
+pub async fn prompt_workspace_release(
+  context : @model.ReleaseContext,
+  session? : @clack_prompts.Session,
+) -> Result[@model.ReleaseSpec, @model.AppError] {
+  prompt_release_mode(context, false, session)
+}
+
+///|
+priv enum WorkspaceSelectView {
+  MemberList
+  ReleasePicker(
+    member_idx~ : Int32,
+    choices~ : Array[(@model.ReleaseSpec?, String, String)],
+    cursor~ : Int32,
   )
-  prln(gray_text("↑/↓ move  Enter select  Ctrl+C cancel"))
-  prln("")
-  fn render() -> Int32 {
-    let children = []
-    if step == 0 {
-      children.push(
-        @vnode.row([
-          @vnode.text("? ", fg="yellow"),
-          @vnode.text(
-            "Current version \{context.current_version} »",
-            bold=true,
-          ),
-        ]),
-      )
+  CustomInput(member_idx~ : Int32, input~ : String, error_msg~ : String?)
+}
+
+///|
+priv struct WorkspaceSelectModel {
+  contexts : Array[@model.ReleaseContext]
+  styler : @clack_ansi.Styler
+  mut cursor : Int32
+  mut bumps : Array[@model.WorkspaceBump]
+  mut mode : WorkspaceSelectView
+  mut notice : String?
+  mut phase : @clack_core.PromptPhase
+}
+
+///|
+fn WorkspaceSelectModel::apply_member_release(
+  self : WorkspaceSelectModel,
+  member_idx : Int32,
+  release : @model.ReleaseSpec,
+) -> Result[Unit, @model.AppError] {
+  let context = self.contexts[member_idx]
+  let path = workspace_context_path(context)
+  let current = context.current_version
+  let next = match
+    @model.resolve_version(
+      current,
+      release,
+      context.options.preid,
+      context.commits,
+    ) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  self.bumps = upsert_workspace_bump(self.bumps, {
+    path,
+    current_version: current,
+    release,
+    new_version: next,
+  })
+  Ok(())
+}
+
+///|
+fn WorkspaceSelectModel::view(
+  self : WorkspaceSelectModel,
+) -> @clack_core.FrameSpec {
+  let s = self.styler
+  match self.mode {
+    MemberList => {
+      let header : Array[String] = [
+        "",
+        s.bold(s.cyan("Select workspace releases")),
+        s.gray(
+          "↑/↓ move  → choose release  ← back  Enter confirm  Delete clear",
+        ),
+        "",
+      ]
+      let lines : Array[String] = []
+      for index, context in self.contexts {
+        let path = workspace_context_path(context)
+        let label = workspace_member_label(path)
+        let change = match workspace_bump_for_path(path, self.bumps) {
+          Some(bump) => workspace_change_text(bump)
+          None => ""
+        }
+        let text = label + change
+        if index == self.cursor {
+          lines.push(s.cyan("> ") + s.bold(s.cyan(text)))
+        } else {
+          lines.push(s.gray("  " + text))
+        }
+      }
+      let footer : Array[String] = match self.notice {
+        Some(msg) => ["", s.yellow("! ") + s.yellow(msg)]
+        None => []
+      }
+      {
+        phase: self.phase,
+        message: "",
+        body: CustomLines(
+          header~,
+          lines~,
+          cursor_line=Some(self.cursor),
+          footer~,
+          clear_on_submit=true,
+        ),
+        submitted_summary: None,
+        with_guide: false,
+        max_rows: None,
+      }
+    }
+    ReleasePicker(member_idx~, choices~, cursor~) => {
+      let context = self.contexts[member_idx]
+      let header : Array[String] = [
+        "",
+        s.bold(s.cyan("Bump version")),
+        s.gray("↑/↓ move  Enter select  ← back  Ctrl+C cancel"),
+        "",
+      ]
+      let lines : Array[String] = [
+        s.yellow("? ") + s.bold("Current version \{context.current_version} »"),
+      ]
       for index, choice in choices {
         let (_, label, candidate) = choice
-        let suffix = if candidate == "" { "" } else { " " + candidate }
-        let text = " ".repeat(13 - label.length()) + label + suffix
-        if index == cursor {
-          children.push(
-            @vnode.row([
-              @vnode.text("> ", fg="cyan"),
-              @vnode.text(text, fg="cyan", bold=true),
-            ]),
-          )
-        } else {
-          children.push(@vnode.text("  " + text, fg="rgb(128,128,128)"))
-        }
+        lines.push(format_choice_line(s, label, candidate, index == cursor))
       }
-    } else {
-      children.push(
-        @vnode.row([
-          @vnode.text("? ", fg="yellow"),
-          @vnode.text("Enter the new version number: ", bold=true),
-          @vnode.text(custom_input),
-          @vnode.text("█", fg="rgb(128,128,128)"),
-        ]),
-      )
+      {
+        phase: self.phase,
+        message: "",
+        body: CustomLines(
+          header~,
+          lines~,
+          cursor_line=Some(cursor + 1),
+          footer=[],
+          clear_on_submit=true,
+        ),
+        submitted_summary: None,
+        with_guide: false,
+        max_rows: None,
+      }
     }
-    let lines = @vnode.render_to_lines(@vnode.column(children))
-    for line in lines {
-      prln(line)
+    CustomInput(member_idx=_, input~, error_msg~) => {
+      let header : Array[String] = [
+        "",
+        s.bold(s.cyan("Bump version")),
+        s.gray("Enter submit  Esc back  Ctrl+C cancel"),
+        "",
+      ]
+      let lines : Array[String] = [
+        s.yellow("? ") +
+        s.bold("Enter the new version number: ") +
+        input +
+        s.gray("█"),
+      ]
+      match error_msg {
+        Some(msg) => lines.push(s.red(msg))
+        None => ()
+      }
+      {
+        phase: self.phase,
+        message: "",
+        body: CustomLines(
+          header~,
+          lines~,
+          cursor_line=Some(0),
+          footer=[],
+          clear_on_submit=true,
+        ),
+        submitted_summary: None,
+        with_guide: false,
+        max_rows: None,
+      }
     }
-    lines.length()
   }
-  lines_rendered = render()
-  @tui.enable_raw_mode()
-  while running {
-    let key = @tui.read_key()
-    if key.length() == 0 {
-      continue
-    }
-    let event = @tui.parse_input(key)
-    let mut need_render = true
-    match event {
-      Key(key_event) =>
-        match key_event {
-          Char('c', Ctrl) => running = false
-          Special(Left, _) => {
-            went_back = true
-            running = false
+}
+
+///|
+fn WorkspaceSelectModel::on_key(
+  self : WorkspaceSelectModel,
+  ev : @clack_core.KeyEvent,
+) -> @clack_core.PromptOutcome[Array[@model.WorkspaceBump]]? {
+  if is_ctrl_c(ev) {
+    self.phase = Cancelled
+    return Some(Cancelled)
+  }
+  if self.phase is Initial {
+    self.phase = Active
+  }
+  match self.mode {
+    MemberList =>
+      match ev.code {
+        Escape => {
+          self.phase = Cancelled
+          return Some(Cancelled)
+        }
+        Up => {
+          self.notice = None
+          self.cursor = previous_cursor(self.cursor, self.contexts.length())
+        }
+        Down => {
+          self.notice = None
+          self.cursor = next_cursor(self.cursor, self.contexts.length())
+        }
+        Char('k') if !ev.ctrl && !ev.alt => {
+          self.notice = None
+          self.cursor = previous_cursor(self.cursor, self.contexts.length())
+        }
+        Char('j') if !ev.ctrl && !ev.alt => {
+          self.notice = None
+          self.cursor = next_cursor(self.cursor, self.contexts.length())
+        }
+        Right | Char('l') if !ev.ctrl && !ev.alt => {
+          self.notice = None
+          let choices = release_choices(self.contexts[self.cursor], true)
+          self.mode = ReleasePicker(member_idx=self.cursor, choices~, cursor=0)
+        }
+        Delete | Backspace => {
+          self.notice = None
+          let path = workspace_context_path(self.contexts[self.cursor])
+          self.bumps = remove_workspace_bump(self.bumps, path)
+        }
+        Enter =>
+          if self.bumps.length() == 0 {
+            self.notice = Some(
+              "No packages selected yet — press → to choose a release, or Esc / Ctrl+C to cancel.",
+            )
+          } else {
+            self.phase = Submitted
+            return Some(Submitted(self.bumps))
           }
-          Special(Up, _) =>
-            if step == 0 {
-              cursor = previous_cursor(cursor, choices.length())
-            }
-          Special(Down, _) =>
-            if step == 0 {
-              cursor = next_cursor(cursor, choices.length())
-            }
-          Special(Enter, _) =>
-            if step == 0 {
-              if cursor == choices.length() - 1 {
-                step = 1
-              } else {
-                selected_idx = cursor
-                running = false
-              }
-            } else {
-              running = false
-            }
-          Special(Backspace, _) =>
-            if step == 1 && custom_input.length() > 0 {
-              custom_input = remove_last_char(custom_input)
-            } else {
-              need_render = false
-            }
-          Char(c, None) | Char(c, Shift) =>
-            if step == 1 {
-              custom_input = custom_input + c.to_string()
-            } else {
-              need_render = false
-            }
-          _ => need_render = false
-        }
-      _ => need_render = false
-    }
-    if need_render && running {
-      clear_rendered_lines(lines_rendered)
-      lines_rendered = render()
-    }
-  }
-  cleanup_terminal()
-  if went_back {
-    clear_rendered_lines(lines_rendered)
-    if !show_summary {
-      clear_rendered_lines(4)
-    }
-    return Ok(Back)
-  }
-  let selected_release : @model.ReleaseSpec? = if selected_idx >= 0 {
-    choices[selected_idx].0
-  } else {
-    None
-  }
-  let parsed_release = match selected_release {
-    Some(release) => Ok(release)
-    None if step == 1 && custom_input.length() > 0 =>
-      @model.parse_release(custom_input)
-    None => Err(Aborted)
-  }
-  match parsed_release {
-    Err(error) => Err(error)
-    Ok(release) => {
-      if show_summary {
-        let answer = match
-          @model.resolve_version(
-            context.current_version,
-            release,
-            context.options.preid,
-            context.commits,
-          ) {
-          Ok(value) => value
-          Err(_) =>
-            match release {
-              Exact(value) => value
-              _ => "unavailable"
-            }
-        }
-        clear_rendered_lines(lines_rendered)
-        let lines = @vnode.render_to_lines(
-          @vnode.column([
-            @vnode.row([
-              @vnode.text("* ", fg="green"),
-              @vnode.text("Bump version ", bold=true),
-              @vnode.text(answer, fg="cyan"),
-            ]),
-          ]),
-        )
-        for line in lines {
-          prln(line)
-        }
-      } else {
-        clear_rendered_lines(lines_rendered)
-        clear_rendered_lines(4)
+        _ => ()
       }
-      Ok(Selected(release))
-    }
+    ReleasePicker(member_idx~, choices~, cursor~) =>
+      match ev.code {
+        Left | Escape => self.mode = MemberList
+        Up =>
+          self.mode = ReleasePicker(
+            member_idx~,
+            choices~,
+            cursor=previous_cursor(cursor, choices.length()),
+          )
+        Down =>
+          self.mode = ReleasePicker(
+            member_idx~,
+            choices~,
+            cursor=next_cursor(cursor, choices.length()),
+          )
+        Char('k') if !ev.ctrl && !ev.alt =>
+          self.mode = ReleasePicker(
+            member_idx~,
+            choices~,
+            cursor=previous_cursor(cursor, choices.length()),
+          )
+        Char('j') if !ev.ctrl && !ev.alt =>
+          self.mode = ReleasePicker(
+            member_idx~,
+            choices~,
+            cursor=next_cursor(cursor, choices.length()),
+          )
+        Enter =>
+          if cursor == choices.length() - 1 {
+            self.mode = CustomInput(member_idx~, input="", error_msg=None)
+          } else {
+            match choices[cursor].0 {
+              Some(release) => {
+                ignore(self.apply_member_release(member_idx, release))
+                self.mode = MemberList
+              }
+              None =>
+                self.mode = CustomInput(member_idx~, input="", error_msg=None)
+            }
+          }
+        _ => ()
+      }
+    CustomInput(member_idx~, input~, error_msg=_) =>
+      match ev.code {
+        Escape => {
+          let choices = release_choices(self.contexts[member_idx], true)
+          self.mode = ReleasePicker(
+            member_idx~,
+            choices~,
+            cursor=choices.length() - 1,
+          )
+        }
+        Backspace =>
+          if input.length() > 0 {
+            self.mode = CustomInput(
+              member_idx~,
+              input=remove_last_char(input),
+              error_msg=None,
+            )
+          }
+        Enter => {
+          let trimmed = input.trim().to_owned()
+          if trimmed.length() == 0 {
+            self.mode = MemberList
+          } else {
+            match @model.parse_release(trimmed) {
+              Ok(release) =>
+                match self.apply_member_release(member_idx, release) {
+                  Ok(_) => self.mode = MemberList
+                  Err(err) =>
+                    self.mode = CustomInput(
+                      member_idx~,
+                      input~,
+                      error_msg=Some(err.message()),
+                    )
+                }
+              Err(err) =>
+                self.mode = CustomInput(
+                  member_idx~,
+                  input~,
+                  error_msg=Some(err.message()),
+                )
+            }
+          }
+        }
+        Char(c) if !ev.ctrl && !ev.alt =>
+          self.mode = CustomInput(
+            member_idx~,
+            input=input + c.to_string(),
+            error_msg=None,
+          )
+        Paste(text) =>
+          self.mode = CustomInput(
+            member_idx~,
+            input=input +
+              text.replace_all(old="\r", new="").replace_all(old="\n", new=""),
+            error_msg=None,
+          )
+        _ => ()
+      }
   }
+  None
 }
 
 ///|
-pub fn prompt_release(
-  context : @model.ReleaseContext,
-) -> Result[@model.ReleaseSpec, @model.AppError] {
-  match prompt_release_mode(context, true, true) {
-    Ok(Selected(release)) => Ok(release)
-    Ok(Back) => Err(Aborted)
-    Err(error) => Err(error)
-  }
+fn WorkspaceSelectModel::as_adapter(
+  self : WorkspaceSelectModel,
+) -> @clack_core.PromptAdapter[Array[@model.WorkspaceBump]] {
+  PromptAdapter(on_key=fn(ev, _) { self.on_key(ev) }, view=fn() { self.view() })
 }
 
 ///|
-pub fn prompt_workspace_release(
-  context : @model.ReleaseContext,
-) -> Result[@model.ReleaseSpec, @model.AppError] {
-  match prompt_release_mode(context, false, true) {
-    Ok(Selected(release)) => Ok(release)
-    Ok(Back) => Err(Aborted)
-    Err(error) => Err(error)
-  }
-}
-
-///|
-pub fn prompt_workspace_selection(
+pub async fn prompt_workspace_selection(
   contexts : Array[@model.ReleaseContext],
+  session? : @clack_prompts.Session,
 ) -> Result[Array[@model.WorkspaceBump], @model.AppError] {
   if contexts.length() == 0 {
     return Err(Manifest("workspace has no selectable members"))
   }
-  let mut cursor = 0
-  let mut lines_rendered = 0
-  let mut running = true
-  let mut cancelled = false
-  let mut bumps : Array[@model.WorkspaceBump] = []
-  pr(@render.ansi_hide_cursor())
-  prln("")
-  prln(
-    @render.ansi_bold() +
-    @render.ansi_fg_cyan() +
-    "Select workspace releases" +
-    @render.ansi_reset(),
-  )
-  prln(
-    gray_text(
-      "↑/↓ move  → choose release  ← back  Enter confirm  Delete clear",
-    ),
-  )
-  prln("")
-  fn render() -> Int32 {
-    let children = []
-    for index, context in contexts {
-      let path = workspace_context_path(context)
-      let label = workspace_member_label(path)
-      let change = match workspace_bump_for_path(path, bumps) {
-        Some(bump) => workspace_change_text(bump)
-        None => ""
-      }
-      let text = label + change
-      if index == cursor {
-        children.push(
-          @vnode.row([
-            @vnode.text("> ", fg="cyan"),
-            @vnode.text(text, fg="cyan", bold=true),
-          ]),
-        )
-      } else {
-        children.push(@vnode.text("  " + text, fg="rgb(128,128,128)"))
-      }
-    }
-    let lines = @vnode.render_to_lines(@vnode.column(children))
-    for line in lines {
-      prln(line)
-    }
-    lines.length()
+  let s = resolve_session(session)
+  match ensure_interactive(s) {
+    Ok(_) => ()
+    Err(err) => return Err(err)
   }
-  lines_rendered = render()
-  @tui.enable_raw_mode()
-  while running {
-    let key = @tui.read_key()
-    if key.length() == 0 {
-      continue
-    }
-    match @tui.parse_input(key) {
-      Key(key_event) =>
-        match key_event {
-          Char('c', Ctrl) => {
-            cancelled = true
-            running = false
-          }
-          Special(Up, _) => {
-            clear_rendered_lines(lines_rendered)
-            cursor = previous_cursor(cursor, contexts.length())
-            lines_rendered = render()
-          }
-          Special(Down, _) => {
-            clear_rendered_lines(lines_rendered)
-            cursor = next_cursor(cursor, contexts.length())
-            lines_rendered = render()
-          }
-          Special(Right, _) => {
-            clear_rendered_lines(lines_rendered)
-            match prompt_release_mode(contexts[cursor], true, false) {
-              Ok(Selected(release)) => {
-                let context = contexts[cursor]
-                let path = workspace_context_path(context)
-                let current = context.current_version
-                let next = match
-                  @model.resolve_version(
-                    current,
-                    release,
-                    context.options.preid,
-                    context.commits,
-                  ) {
-                  Ok(value) => value
-                  Err(error) => {
-                    cleanup_terminal()
-                    return Err(error)
-                  }
-                }
-                bumps = upsert_workspace_bump(bumps, {
-                  path,
-                  current_version: current,
-                  release,
-                  new_version: next,
-                })
-              }
-              Ok(Back) => ()
-              Err(error) => {
-                cleanup_terminal()
-                return Err(error)
-              }
-            }
-            lines_rendered = render()
-          }
-          Special(Delete, _) | Special(Backspace, _) => {
-            let path = workspace_context_path(contexts[cursor])
-            bumps = remove_workspace_bump(bumps, path)
-            clear_rendered_lines(lines_rendered)
-            lines_rendered = render()
-          }
-          Special(Enter, _) => {
-            if bumps.length() == 0 {
-              cancelled = true
-            }
-            running = false
-          }
-          _ => ()
-        }
-      _ => ()
-    }
+  let model : WorkspaceSelectModel = {
+    contexts,
+    styler: s.styler,
+    cursor: 0,
+    bumps: [],
+    mode: MemberList,
+    notice: None,
+    phase: Initial,
   }
-  cleanup_terminal()
-  clear_rendered_lines(lines_rendered + 4)
-  if cancelled || bumps.length() == 0 {
-    Err(Aborted)
-  } else {
-    Ok(bumps)
+  let outcome = @clack_prompts.run_prompt(model.as_adapter(), session=s) catch {
+    EndOfInput => return Err(Aborted)
+    NotInteractive(msg) | IoFailure(msg) => return Err(Io(msg))
+  }
+  match outcome {
+    Submitted(bumps) if bumps.length() > 0 => Ok(bumps)
+    _ => Err(Aborted)
   }
 }
 
 ///|
-pub fn confirm_plan(plan : @model.ReleasePlan) -> Result[Bool, @model.AppError] {
+priv struct ConfirmPromptModel {
+  styler : @clack_ansi.Styler
+  mut answer : Bool
+  mut phase : @clack_core.PromptPhase
+}
+
+///|
+fn ConfirmPromptModel::view(self : ConfirmPromptModel) -> @clack_core.FrameSpec {
+  let s = self.styler
+  let prompt_prefix = s.bold(s.yellow("? ")) + s.bold("Continue? (Y/n) ")
+  let line = match self.phase {
+    Submitted | Cancelled =>
+      prompt_prefix + (if self.answer { "Yes" } else { "No" })
+    _ => prompt_prefix
+  }
+  {
+    phase: self.phase,
+    message: "",
+    body: CustomLines(
+      header=[],
+      lines=[line],
+      cursor_line=None,
+      footer=[],
+      clear_on_submit=false,
+    ),
+    submitted_summary: None,
+    with_guide: false,
+    max_rows: None,
+  }
+}
+
+///|
+fn ConfirmPromptModel::on_key(
+  self : ConfirmPromptModel,
+  ev : @clack_core.KeyEvent,
+) -> @clack_core.PromptOutcome[Bool]? {
+  if is_ctrl_c(ev) || ev.code == Escape {
+    self.answer = false
+    self.phase = Submitted
+    return Some(Submitted(false))
+  }
+  if self.phase is Initial {
+    self.phase = Active
+  }
+  match ev.code {
+    Char('y') | Char('Y') if !ev.ctrl && !ev.alt => {
+      self.answer = true
+      self.phase = Submitted
+      Some(Submitted(true))
+    }
+    Char('n') | Char('N') if !ev.ctrl && !ev.alt => {
+      self.answer = false
+      self.phase = Submitted
+      Some(Submitted(false))
+    }
+    Enter => {
+      self.answer = true
+      self.phase = Submitted
+      Some(Submitted(true))
+    }
+    _ => None
+  }
+}
+
+///|
+fn ConfirmPromptModel::as_adapter(
+  self : ConfirmPromptModel,
+) -> @clack_core.PromptAdapter[Bool] {
+  PromptAdapter(on_key=fn(ev, _) { self.on_key(ev) }, view=fn() { self.view() })
+}
+
+///|
+pub async fn confirm_plan(
+  plan : @model.ReleasePlan,
+  session? : @clack_prompts.Session,
+) -> Result[Bool, @model.AppError] {
   if plan.is_noop() {
     if !plan.options.quiet {
       println("Version unchanged at \{plan.current_version}; nothing to do")
@@ -722,50 +1122,24 @@ pub fn confirm_plan(plan : @model.ReleasePlan) -> Result[Bool, @model.AppError] 
   if !plan.options.confirm {
     return Ok(true)
   }
-  pr(
-    @render.ansi_bold() +
-    @render.ansi_fg_yellow() +
-    "? " +
-    @render.ansi_reset() +
-    @render.ansi_bold() +
-    "Continue? (Y/n) " +
-    @render.ansi_reset(),
-  )
-  let mut result = true
-  @tui.enable_raw_mode()
-  let mut running = true
-  while running {
-    let key = @tui.read_key()
-    if key.length() == 0 {
-      continue
-    }
-    match @tui.parse_input(key) {
-      Key(key_event) =>
-        match key_event {
-          Char('y', _) | Char('Y', _) => {
-            result = true
-            running = false
-          }
-          Char('n', _) | Char('N', _) => {
-            result = false
-            running = false
-          }
-          Special(Enter, _) => {
-            result = true
-            running = false
-          }
-          Char('c', Ctrl) => {
-            result = false
-            running = false
-          }
-          _ => ()
-        }
-      _ => ()
-    }
+  let s = resolve_session(session)
+  match ensure_interactive(s) {
+    Ok(_) => ()
+    Err(err) => return Err(err)
   }
-  cleanup_terminal()
-  prln(if result { "Yes" } else { "No" })
-  Ok(result)
+  let model : ConfirmPromptModel = {
+    styler: s.styler,
+    answer: true,
+    phase: Initial,
+  }
+  let outcome = @clack_prompts.run_prompt(model.as_adapter(), session=s) catch {
+    EndOfInput => return Ok(false)
+    NotInteractive(msg) | IoFailure(msg) => return Err(Io(msg))
+  }
+  match outcome {
+    Submitted(result) => Ok(result)
+    Cancelled | StepBack => Ok(false)
+  }
 }
 
 ///|

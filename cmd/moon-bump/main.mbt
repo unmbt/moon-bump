@@ -10,7 +10,15 @@ fn release_message(plan : @model.ReleasePlan) -> String? {
 ///|
 async fn run_app() -> Result[Unit, @model.AppError] {
   let parsed = match @cli.parse_args() {
-    Ok(value) => value
+    Ok(Help(text)) => {
+      println(text)
+      return Ok(())
+    }
+    Ok(Version(text)) => {
+      println(text)
+      return Ok(())
+    }
+    Ok(Parsed(value)) => value
     Err(error) => return Err(error)
   }
   if parsed.workspace_init {
@@ -153,11 +161,11 @@ async fn main {
     Ok(_) => ()
     Err(Aborted) => {
       println("Error: Aborted.")
-      @sys.exit(1)
+      @env.exit(1)
     }
     Err(error) => {
       println("Error: \{error.message()}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

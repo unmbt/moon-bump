@@ -5,9 +5,8 @@ import {
   "unmbt/moon-bump/internal/cli",
   "unmbt/moon-bump/internal/platform",
   "unmbt/moon-bump/internal/process",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/env",
-  "moonbitlang/x/sys",
 }
 
 pkgtype(kind: "executable")

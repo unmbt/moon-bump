@@ -1,4 +1,28 @@
 ///|
+fn virtual_session(
+  chunks : Array[Bytes],
+) -> (@clack_term.VirtualTerminal, @clack_prompts.Session) {
+  let term = @clack_term.VirtualTerminal(chunks, cols=80, rows=24, tty=true)
+  let session = @clack_prompts.Session(
+    term~,
+    color_level=None,
+    non_interactive=Fail,
+  )
+  (term, session)
+}
+
+///|
+fn sample_context(path : String, version : String) -> @model.ReleaseContext {
+  {
+    options: @model.Options::default(),
+    files: [path],
+    current_version: version,
+    commits: [],
+    scripts: @model.LifecycleScripts::empty(),
+  }
+}
+
+///|
 test "release selection cursor wraps in both directions" {
   assert_eq(previous_cursor(0, 4), 3)
   assert_eq(previous_cursor(2, 4), 1)
@@ -8,10 +32,10 @@ test "release selection cursor wraps in both directions" {
 
 ///|
 test "commit types keep their semantic colors" {
-  assert_eq(commit_type_style("feat"), (@render.ansi_fg_green(), true))
-  assert_eq(commit_type_style("fix"), (@render.ansi_fg_yellow(), true))
-  assert_eq(commit_type_style("refactor"), (@render.ansi_fg_cyan(), true))
-  assert_eq(commit_type_style("chore"), (@render.ansi_fg_gray(), false))
+  assert_eq(commit_type_style("feat"), ("green", true))
+  assert_eq(commit_type_style("fix"), ("yellow", true))
+  assert_eq(commit_type_style("refactor"), ("cyan", true))
+  assert_eq(commit_type_style("chore"), ("gray", false))
 }
 
 ///|
@@ -31,13 +55,7 @@ test "backspace removes one Unicode character" {
 
 ///|
 test "workspace release choices can hide candidate versions" {
-  let context : @model.ReleaseContext = {
-    options: @model.Options::default(),
-    files: ["moon.mod"],
-    current_version: "1.0.0",
-    commits: [],
-    scripts: @model.LifecycleScripts::empty(),
-  }
+  let context = sample_context("moon.mod", "1.0.0")
   let hidden = release_choices(context, false)
   assert_eq(hidden[0].1, "patch")
   assert_eq(hidden[0].2, "")
@@ -69,7 +87,7 @@ test "workspace bump selection replaces and removes a package" {
 }
 
 ///|
-test "no-op plans skip confirmation" {
+async test "no-op plans skip confirmation" {
   let plan : @model.ReleasePlan = {
     options: { ..@model.Options::default(), quiet: true, confirm: true, },
     current_version: "1.0.0",
@@ -88,7 +106,7 @@ test "no-op plans skip confirmation" {
 }
 
 ///|
-test "mixed workspace as-is selections are no-op without edits" {
+async test "mixed workspace as-is selections are no-op without edits" {
   let bumps : Array[@model.WorkspaceBump] = [
     {
       path: "packages/a/moon.mod",
@@ -120,4 +138,107 @@ test "mixed workspace as-is selections are no-op without edits" {
   }
   assert_true(plan.is_noop())
   assert_eq(confirm_plan(plan), Ok(true))
+}
+
+///|
+async test "prompt_release selects minor and renders bumpp summary" {
+  // Down (patch -> minor), then Enter
+  let (term, session) = virtual_session([b"\x1b[B", b"\r"])
+  let result = prompt_release(sample_context("moon.mod", "1.2.3"), session~)
+  assert_eq(result, Ok(Bump(Minor)))
+  let output = term.all_output()
+  assert_true(output.contains("Bump version"))
+  assert_true(output.contains("Current version 1.2.3"))
+  assert_true(output.contains("* Bump version 1.3.0"))
+}
+
+///|
+async test "prompt_release supports custom version entry and Ctrl+C cancel" {
+  // Up wraps from patch (0) to custom ... (10), Enter, type "2.5.0", Enter
+  let (_, custom_session) = virtual_session([b"\x1b[A", b"\r", b"2.5.0", b"\r"])
+  let custom = prompt_release(
+    sample_context("moon.mod", "1.2.3"),
+    session=custom_session,
+  )
+  assert_eq(custom, Ok(Exact("2.5.0")))
+
+  // Ctrl+C cancels cleanly
+  let (_, cancel_session) = virtual_session([b"\x03"])
+  let cancelled = prompt_release(
+    sample_context("moon.mod", "1.2.3"),
+    session=cancel_session,
+  )
+  assert_eq(cancelled, Err(Aborted))
+}
+
+///|
+async test "prompt_workspace_selection picks, deletes, and confirms member bumps" {
+  let contexts = [
+    sample_context("packages/a/moon.mod", "1.0.0"),
+    sample_context("packages/b/moon.mod", "2.0.0"),
+  ]
+  // Right (enter a), Enter (patch -> 1.0.1), Delete (clear a),
+  // Down (move to b), Right (enter b), Down (minor), Enter (2.1.0), Enter (confirm)
+  let (_, session) = virtual_session([
+    b"\x1b[C", b"\r", b"\x1b[3~", b"\x1b[B", b"\x1b[C", b"\x1b[B", b"\r", b"\r",
+  ])
+  let selected = prompt_workspace_selection(contexts, session~)
+  assert_eq(
+    selected,
+    Ok([
+      {
+        path: "packages/b/moon.mod",
+        current_version: "2.0.0",
+        release: Bump(Minor),
+        new_version: "2.1.0",
+      },
+    ]),
+  )
+}
+
+///|
+async test "prompt_workspace_selection warns instead of aborting on empty Enter" {
+  let contexts = [sample_context("packages/a/moon.mod", "1.0.0")]
+  // Enter (empty -> shows inline notice), Right (enter a), Enter (patch), Enter (confirm)
+  let (term, session) = virtual_session([b"\r", b"\x1b[C", b"\r", b"\r"])
+  let selected = prompt_workspace_selection(contexts, session~)
+  assert_eq(
+    selected,
+    Ok([
+      {
+        path: "packages/a/moon.mod",
+        current_version: "1.0.0",
+        release: Bump(Patch),
+        new_version: "1.0.1",
+      },
+    ]),
+  )
+  assert_true(term.all_output().contains("No packages selected yet"))
+}
+
+///|
+async test "confirm_plan handles y, n, Enter, and Ctrl+C" {
+  let plan : @model.ReleasePlan = {
+    options: { ..@model.Options::default(), quiet: true, confirm: true, },
+    current_version: "1.0.0",
+    new_version: "1.0.1",
+    edits: [{ path: "moon.mod", content: "version = \"1.0.1\"\n", }],
+    skipped_files: [],
+    commit_message: Some("release: v1.0.1"),
+    tag_name: Some("v1.0.1"),
+    scripts: @model.LifecycleScripts::empty(),
+  }
+  let (term_yes, s_yes) = virtual_session([b"y"])
+  assert_eq(confirm_plan(plan, session=s_yes), Ok(true))
+  assert_true(term_yes.all_output().contains("Continue? (Y/n) Yes"))
+
+  let (term_no, s_no) = virtual_session([b"n"])
+  assert_eq(confirm_plan(plan, session=s_no), Ok(false))
+  assert_true(term_no.all_output().contains("Continue? (Y/n) No"))
+
+  let (_, s_enter) = virtual_session([b"\r"])
+  assert_eq(confirm_plan(plan, session=s_enter), Ok(true))
+
+  let (_, s_ctrl_c) = virtual_session([b"\x03"])
+  assert_eq(confirm_plan(plan, session=s_ctrl_c), Ok(false))
 }

@@ -131,7 +131,7 @@ pub(all) enum TemplateSetting {
 ## internal/cli — 命令行界面
 
 **文件**：`args.mbt`、`interaction.mbt`、`generated_version.mbt`  
-**依赖**：model, `@argparse`, `@tui`, `@vnode`, `@render`, `@env`
+**依赖**：model, `unmbt/cac`, `unmbt/clack` (`ansi`/`core`/`prompts`/`term`), `@env`
 
 ### Pre-build 嵌入
 
@@ -173,7 +173,7 @@ dev_build(
 
 ### 交互式界面（TUI）
 
-采用 `@tui` + `@vnode` + `@render` 实现完整的全屏交互式终端界面：
+采用 `unmbt/clack`（`run_prompt` + `BodyView::CustomLines` + `@clack_ansi.Styler`）实现保留 `bumpp` 风格的交互式终端界面，并可通过 `VirtualTerminal` 进行自动化测试：
 
 **`prompt_release(ReleaseContext)`**：
 - 启用终端 Raw Mode 捕获上下方向键（`Up`/`Down`）、回车、退格键和 `Ctrl+C`
@@ -281,18 +281,16 @@ pub async fn execute(plan: ReleasePlan, emit?: (ProgressEvent) -> Unit) -> Resul
 
 ## internal/manifest — 清单文件操作
 
-**文件**：`manifest.mbt`  
-**依赖**：model, `@toml`, `@fs`, `@json`
+**文件**：`manifest.mbt`、`workspace.mbt`、`workspace_spec.mbt`  
+**依赖**：model, `unmbt/moon-manifest`, `moonbitlang/core/async/fs`
 
-### TOML 精确编辑
+### 清单无损读写
 
-`read_version` 和 `update_version` 使用 TOML tokenizer（非 AST 解析）精确定位版本号字段，通过跟踪以下上下文确保只修改顶层 `version`：
+`read_version`、`update_version`、`read_scripts` 和 `parse_workspace_members` 全部基于 `unmbt/moon-manifest`（底层为官方 `moonbitlang/moon_config` AST）实现：
 
-- 行起始位置（`at_line_start`）
-- 花括号/方括号/圆括号深度（`brace_depth`/`bracket_depth`/`paren_depth`）
-- 是否在 table header 内（`in_table`）
-
-这确保嵌套在 `import { ... }` 或 `options(...)` 中的 `version` 不会被误修改。
+- 仅解析顶层 `version`、`members` 以及 `options(scripts: { ... })`
+- 修改版本号时按精确字节区间替换，保留注释、空白与换行格式
+- 自动忽略注释与嵌套同名字段
 
 ### 文本边界替换
 

@@ -1,13 +1,11 @@
 import {
   "unmbt/moon-manifest" @moon_manifest,
   "unmbt/moon-bump/internal/model",
-  "moonbitlang/async/fs",
-  "moonbitlang/core/json",
-  "mizchi/syntree/toml",
+  "moonbitlang/core/async/fs",
 }
 
 import {
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "wbtest"
 
 supported_targets = "native"

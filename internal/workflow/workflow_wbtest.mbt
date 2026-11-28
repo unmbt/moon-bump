@@ -15,7 +15,7 @@ async fn setup_repository(root : String) -> Unit {
     ["config", "user.email", "moon-bump@example.invalid"],
     root + "/repo",
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/repo/moon.mod",
     "name = \"test/repo\"\nversion = \"1.0.0\"\noptions(scripts: {\"postversion\": \"exit 9\"})\n",
     create_mode=CreateOrTruncate,
@@ -132,26 +132,26 @@ async test "as-is plan skips scripts and all Git side effects" {
 async test "workspace inspection accepts independent member versions" {
   let root = "_build/moon-bump-tests/workflow-workspace-mismatch"
   if @fs.exists(root) {
-    @fs.rmdir(root, recursive=true)
+    @fs.remove(root, recursive=true)
   }
   @fs.mkdir(root + "/packages/a", recursive=true)
   @fs.mkdir(root + "/packages/b", recursive=true)
-  @fs.write_file(
+  @fs.write_text(
     root + "/moon.work",
     "members = [\".\", \"packages/a\", \"packages/b\"]\n",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/moon.mod",
     "name = \"workspace/root\"\nversion = \"1.0.0\"\n",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/packages/a/moon.mod",
     "name = \"workspace/a\"\nversion = \"1.0.0\"\n",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/packages/b/moon.mod",
     "name = \"workspace/b\"\nversion = \"2.0.0\"\n",
     create_mode=CreateOrTruncate,
@@ -178,18 +178,18 @@ async test "workspace inspection accepts independent member versions" {
   assert_eq(bumps.map(fn(bump) { bump.new_version }), [
     "1.0.1", "1.0.1", "2.0.1",
   ])
-  @fs.rmdir(root, recursive=true)
+  @fs.remove(root, recursive=true)
 }
 
 ///|
 async test "workspace selection plans one member bump" {
   let root = "_build/moon-bump-tests/workflow-workspace-selection"
   if @fs.exists(root) {
-    @fs.rmdir(root, recursive=true)
+    @fs.remove(root, recursive=true)
   }
   @fs.mkdir(root + "/packages/a", recursive=true)
   @fs.mkdir(root + "/packages/b", recursive=true)
-  @fs.write_file(
+  @fs.write_text(
     root + "/moon.work",
     "members = [\".\", \"packages/a\", \"packages/b\"]\n",
     create_mode=CreateOrTruncate,
@@ -200,7 +200,7 @@ async test "workspace selection plans one member bump" {
       root + "/packages/a/moon.mod",
       root + "/packages/b/moon.mod",
     ] {
-    @fs.write_file(
+    @fs.write_text(
       path,
       "name = \"workspace/member\"\nversion = \"1.0.0\"\n",
       create_mode=CreateOrTruncate,
@@ -223,33 +223,33 @@ async test "workspace selection plans one member bump" {
     fail("expected selected workspace plan")
   }
   assert_eq(plan.edits.map(fn(edit) { edit.path }), ["packages/a/moon.mod"])
-  @fs.rmdir(root, recursive=true)
+  @fs.remove(root, recursive=true)
 }
 
 ///|
 async test "workspace selection plans independent member versions" {
   let root = "_build/moon-bump-tests/workflow-workspace-independent"
   if @fs.exists(root) {
-    @fs.rmdir(root, recursive=true)
+    @fs.remove(root, recursive=true)
   }
   @fs.mkdir(root + "/packages/a", recursive=true)
   @fs.mkdir(root + "/packages/b", recursive=true)
-  @fs.write_file(
+  @fs.write_text(
     root + "/moon.work",
     "members = [\".\", \"packages/a\", \"packages/b\"]\n",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/moon.mod",
     "name = \"workspace/root\"\nversion = \"1.0.0\"\n",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/packages/a/moon.mod",
     "name = \"workspace/a\"\nversion = \"1.0.0\"\n",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     root + "/packages/b/moon.mod",
     "name = \"workspace/b\"\nversion = \"2.0.0\"\n",
     create_mode=CreateOrTruncate,
@@ -293,5 +293,5 @@ async test "workspace selection plans independent member versions" {
   assert_true(plan.edits[0].content.find("version = \"1.0.1\"") is Some(_))
   assert_true(plan.edits[1].content.find("version = \"3.0.0\"") is Some(_))
   assert_eq(plan.tag_name, None)
-  @fs.rmdir(root, recursive=true)
+  @fs.remove(root, recursive=true)
 }

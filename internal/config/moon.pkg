@@ -1,12 +1,12 @@
 import {
   "unmbt/moon-bump/internal/model",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/json",
   "mizchi/semver",
 }
 
 import {
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "wbtest"
 
 supported_targets = "native"

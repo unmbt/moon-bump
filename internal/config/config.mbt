@@ -214,10 +214,7 @@ async fn load_config_file(
     }
     return Ok(@model.RawOptions::empty())
   }
-  let content = try {
-    let data = @fs.read_file(resolved)
-    data.text()
-  } catch {
+  let content = @fs.read_text(resolved) catch {
     error => return Err(Config("failed to read `\{resolved}`: \{Repr(error)}"))
   }
   parse_config(content, resolved)

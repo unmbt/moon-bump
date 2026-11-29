@@ -3,9 +3,9 @@ import {
   "unmbt/moon-bump/internal/config",
   "unmbt/moon-bump/internal/workflow",
   "unmbt/moon-bump/internal/cli",
-  "unmbt/moon-bump/internal/platform",
   "unmbt/moon-bump/internal/process",
   "moonbitlang/core/async",
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
 }
 

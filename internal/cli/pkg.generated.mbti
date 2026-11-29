@@ -15,7 +15,7 @@ pub fn parse_args() -> Result[CliParseOutcome, @model.AppError]
 
 pub fn parse_argv(Array[String]) -> Result[CliParseOutcome, @model.AppError]
 
-pub fn print_commits(Array[@model.Commit], styler? : @ansi.Styler) -> Unit
+pub async fn print_commits(Array[@model.Commit], styler? : @ansi.Styler) -> Unit
 
 pub async fn prompt_release(@model.ReleaseContext, session? : @prompts.Session) -> Result[@model.ReleaseSpec, @model.AppError]
 
@@ -23,7 +23,7 @@ pub async fn prompt_workspace_release(@model.ReleaseContext, session? : @prompts
 
 pub async fn prompt_workspace_selection(Array[@model.ReleaseContext], session? : @prompts.Session) -> Result[Array[@model.WorkspaceBump], @model.AppError]
 
-pub fn report_progress(@model.ProgressEvent, Bool) -> Unit
+pub async fn report_progress(@model.ProgressEvent, Bool) -> Unit
 
 // Errors
 

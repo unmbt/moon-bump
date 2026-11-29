@@ -1,4 +1,11 @@
 ///|
+async fn write_line(text : String) -> Unit noraise {
+  @stdio.stdout.text.write("\{text}\n") catch {
+    _ => ()
+  }
+}
+
+///|
 fn release_message(plan : @model.ReleasePlan) -> String? {
   if plan.is_noop() {
     None
@@ -11,11 +18,11 @@ fn release_message(plan : @model.ReleasePlan) -> String? {
 async fn run_app() -> Result[Unit, @model.AppError] {
   let parsed = match @cli.parse_args() {
     Ok(Help(text)) => {
-      println(text)
+      write_line(text)
       return Ok(())
     }
     Ok(Version(text)) => {
-      println(text)
+      write_line(text)
       return Ok(())
     }
     Ok(Parsed(value)) => value
@@ -122,7 +129,7 @@ async fn run_app() -> Result[Unit, @model.AppError] {
     Ok(_) => {
       if !options.quiet {
         match release_message(plan) {
-          Some(message) => println(message)
+          Some(message) => write_line(message)
           None => ()
         }
       }
@@ -134,16 +141,6 @@ async fn run_app() -> Result[Unit, @model.AppError] {
 
 ///|
 async fn main {
-  let mut old_cp = 0U
-  match @env.get_env_var("OS") {
-    Some(os) =>
-      if os == "Windows_NT" {
-        old_cp = @platform.get_console_output_cp()
-        @platform.set_console_output_cp(65001U)
-      }
-    None => ()
-  }
-
   let raw_result : Result[Unit, @model.AppError] = run_app() catch {
     _ if @async.is_being_cancelled() => Err(Aborted)
     error => raise error
@@ -154,17 +151,14 @@ async fn main {
     raw_result
   }
 
-  if old_cp != 0U {
-    @platform.set_console_output_cp(old_cp)
-  }
   match result {
     Ok(_) => ()
     Err(Aborted) => {
-      println("Error: Aborted.")
+      write_line("Error: Aborted.")
       @env.exit(1)
     }
     Err(error) => {
-      println("Error: \{error.message()}")
+      write_line("Error: \{error.message()}")
       @env.exit(1)
     }
   }

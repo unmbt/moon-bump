@@ -5,6 +5,7 @@ import {
   "unmbt/clack/core" @clack_core,
   "unmbt/clack/prompts" @clack_prompts,
   "unmbt/clack/term" @clack_term,
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
 }
 

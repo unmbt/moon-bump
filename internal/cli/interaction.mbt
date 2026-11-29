@@ -289,7 +289,14 @@ fn padded_commit_type(type_label : String, max_type_len : Int32) -> String {
 }
 
 ///|
-pub fn print_commits(
+async fn write_line(text : String) -> Unit noraise {
+  @stdio.stdout.text.write("\{text}\n") catch {
+    _ => ()
+  }
+}
+
+///|
+pub async fn print_commits(
   commits : Array[@model.Commit],
   styler? : @clack_ansi.Styler,
 ) -> Unit {
@@ -298,17 +305,17 @@ pub fn print_commits(
     None => default_styler()
   }
   if commits.length() == 0 {
-    println("")
-    println(s.blue("i") + s.gray(" No commits since the latest tag"))
-    println("")
+    write_line("")
+    write_line(s.blue("i") + s.gray(" No commits since the latest tag"))
+    write_line("")
     return
   }
-  println("")
-  println(
+  write_line("")
+  write_line(
     s.bold(s.green(commits.length().to_string())) +
     s.bold(" commits since the latest tag:"),
   )
-  println("")
+  write_line("")
   let mut max_type_len = 0
   let mut max_scope_len = 0
   for commit in commits {
@@ -348,7 +355,7 @@ pub fn print_commits(
     } else {
       s.gray(commit.description)
     }
-    println(
+    write_line(
       s.gray(short_hash) +
       " " +
       style_text(s, padded_type, type_color, type_bold) +
@@ -359,7 +366,7 @@ pub fn print_commits(
       message,
     )
   }
-  println("")
+  write_line("")
 }
 
 ///|
@@ -1086,37 +1093,37 @@ pub async fn confirm_plan(
 ) -> Result[Bool, @model.AppError] {
   if plan.is_noop() {
     if !plan.options.quiet {
-      println("Version unchanged at \{plan.current_version}; nothing to do")
+      write_line("Version unchanged at \{plan.current_version}; nothing to do")
     }
     return Ok(true)
   }
   if !plan.options.quiet {
     if plan.options.workspace_bumps.length() > 0 {
-      println("Workspace releases")
+      write_line("Workspace releases")
       for bump in plan.options.workspace_bumps {
-        println(
+        write_line(
           "  \{workspace_member_label(bump.path)}: \{bump.current_version} -> \{bump.new_version}",
         )
       }
     } else {
-      println("Release \{plan.current_version} -> \{plan.new_version}")
+      write_line("Release \{plan.current_version} -> \{plan.new_version}")
       let files = if plan.options.all {
         "all changed files"
       } else {
         plan.edits.map(fn(edit) { edit.path }).join(", ")
       }
-      println("  files: \{files}")
+      write_line("  files: \{files}")
     }
     match plan.commit_message {
-      Some(message) => println("  commit: \{message}")
+      Some(message) => write_line("  commit: \{message}")
       None => ()
     }
     match plan.tag_name {
-      Some(name) => println("  tag: \{name}")
+      Some(name) => write_line("  tag: \{name}")
       None => ()
     }
     if plan.options.push {
-      println("  push: yes")
+      write_line("  push: yes")
     }
   }
   if !plan.options.confirm {
@@ -1143,18 +1150,21 @@ pub async fn confirm_plan(
 }
 
 ///|
-pub fn report_progress(event : @model.ProgressEvent, quiet : Bool) -> Unit {
+pub async fn report_progress(
+  event : @model.ProgressEvent,
+  quiet : Bool,
+) -> Unit {
   if quiet {
     return
   }
   match event {
-    FileUpdated(path) => println("updated \{path}")
-    FileSkipped(path) => println("skipped \{path}: version not found")
-    ScriptStarted(name, command) => println("\{name}: \{command}")
-    DependenciesUpdated => println("dependencies updated")
-    HookExecuted(command) => println("executed: \{command}")
-    GitCommitted => println("commit created")
-    GitTagged => println("annotated tag created")
-    GitPushed => println("commit and release tag pushed")
+    FileUpdated(path) => write_line("updated \{path}")
+    FileSkipped(path) => write_line("skipped \{path}: version not found")
+    ScriptStarted(name, command) => write_line("\{name}: \{command}")
+    DependenciesUpdated => write_line("dependencies updated")
+    HookExecuted(command) => write_line("executed: \{command}")
+    GitCommitted => write_line("commit created")
+    GitTagged => write_line("annotated tag created")
+    GitPushed => write_line("commit and release tag pushed")
   }
 }

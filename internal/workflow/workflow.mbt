@@ -247,7 +247,7 @@ async fn run_script(
   name : String,
   script : String?,
   cwd : String,
-  emit : (@model.ProgressEvent) -> Unit,
+  emit : async (@model.ProgressEvent) -> Unit,
   completed : Array[String],
 ) -> Result[Unit, @model.AppError] {
   match script {
@@ -268,7 +268,7 @@ async fn run_script(
 ///|
 pub async fn execute(
   plan : @model.ReleasePlan,
-  emit~ : (@model.ProgressEvent) -> Unit = _ => (),
+  emit~ : async (@model.ProgressEvent) -> Unit = _ => (),
 ) -> Result[Unit, @model.AppError] {
   if plan.is_noop() {
     return Ok(())

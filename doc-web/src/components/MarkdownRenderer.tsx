@@ -24,6 +24,8 @@ interface MarkdownRendererProps {
   /** SPA route of the current page, used to build shareable heading permalinks. */
   routeBase: string;
   onNavigate: (route: string, hash?: string) => void;
+  /** Splits the article's `<h1>` into per-character spans so DocRuler can fly it into the directory. */
+  interactiveTitle?: boolean;
 }
 
 const REMARK_PLUGINS = [remarkGfm];
@@ -220,6 +222,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   currentRepoPath,
   routeBase,
   onNavigate,
+  interactiveTitle = false,
 }: MarkdownRendererProps) {
   const normalizedContent = useMemo(
     () =>
@@ -263,6 +266,31 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
           >
             {children}
           </a>
+        );
+      },
+      h1({ children }: { children?: ReactNode }) {
+        if (!interactiveTitle) {
+          return <h1>{children}</h1>;
+        }
+        const rawText = extractText(children).trim();
+        const chars = Array.from(rawText);
+        return (
+          <h1
+            data-doc-hero-title="true"
+            aria-label={rawText}
+            className="doc-hero-title"
+          >
+            {chars.map((ch, idx) => (
+              <span
+                key={idx}
+                data-doc-title-char={idx}
+                aria-hidden="true"
+                className="doc-title-char"
+              >
+                {ch === ' ' ? '\u00A0' : ch}
+              </span>
+            ))}
+          </h1>
         );
       },
       h2({ id, children }: { id?: string; children?: ReactNode }) {
@@ -317,7 +345,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         return <CodeBlock>{children}</CodeBlock>;
       },
     }),
-    [currentRepoPath, routeBase, onNavigate],
+    [currentRepoPath, routeBase, onNavigate, interactiveTitle],
   );
 
   return (

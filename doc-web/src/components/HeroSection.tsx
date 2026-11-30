@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, Check, Copy } from 'lucide-react';
 import type { ResolvedTheme } from '../lib/theme';
 import type { TerminalScenarioId } from '../lib/terminalScripts';
+import { HeroSpiralCanvas } from './HeroSpiralCanvas';
 import { XTermDemo } from './XTermDemo';
 import { Phrases, delayStyle } from './motion';
 import { MOON_BUMP_VERSION } from '../lib/version';
@@ -12,9 +13,16 @@ interface HeroSectionProps {
   onNavigate: (route: string) => void;
 }
 
+const WORDMARK_CHARS: Array<{ ch: string; kind: 'base' | 'hyphen' | 'accent' }> = [
+  ...'moon'.split('').map((ch) => ({ ch, kind: 'base' as const })),
+  { ch: '-', kind: 'hyphen' },
+  ...'bump'.split('').map((ch) => ({ ch, kind: 'accent' as const })),
+];
+
 export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
   const [scenario, setScenario] = useState<TerminalScenarioId>('prompt');
   const [copied, setCopied] = useState(false);
+  const heroCopyRef = useRef<HTMLDivElement>(null);
 
   const handleCopy = async () => {
     try {
@@ -27,12 +35,13 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
   };
 
   return (
-    <section className="relative pt-14 pb-20 sm:pt-24 sm:pb-28">
-      <div className="mx-auto max-w-6xl px-5 sm:px-6">
-        <div className="mx-auto max-w-3xl text-center">
+    <section className="relative pt-12 pb-20 sm:pt-20 sm:pb-28">
+      <HeroSpiralCanvas theme={theme} anchorRef={heroCopyRef} />
+      <div className="relative z-10 mx-auto max-w-6xl px-5 sm:px-6">
+        <div ref={heroCopyRef} className="mx-auto max-w-4xl text-center">
           <div
             style={delayStyle(0)}
-            className="moonbump-enter mb-6 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400"
+            className="moonbump-enter mb-5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400"
           >
             <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/20 bg-indigo-500/[0.06] px-2.5 py-0.5 text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-400/[0.08] dark:text-indigo-300">
               <span className="moonbump-live-dot" aria-hidden="true" />
@@ -45,28 +54,58 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
             <span className="hidden sm:inline">bumpp-style Releases</span>
           </div>
 
+          {/* Sculptural Hero Wordmark: flies character-by-character into the right ruler directory on scroll */}
+          <div className="relative mx-auto inline-flex items-center justify-center">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full bg-indigo-500/[0.08] blur-2xl dark:bg-indigo-400/[0.14]"
+            />
+            <div
+              data-doc-hero-title="true"
+              aria-label="moon-bump"
+              className="doc-hero-title moonbump-fade-in font-wordmark relative select-text text-[clamp(3rem,6.8vw,5.4rem)] font-bold leading-[1.04] tracking-[-0.045em]"
+            >
+              {WORDMARK_CHARS.map((item, idx) => (
+                <span
+                  key={idx}
+                  data-doc-title-char={idx}
+                  data-accent-char={item.kind === 'accent' ? 'true' : undefined}
+                  aria-hidden="true"
+                  className={`doc-title-char ${
+                    item.kind === 'accent'
+                      ? 'text-indigo-600 dark:text-indigo-400'
+                      : item.kind === 'hyphen'
+                        ? 'mx-[0.02em] font-normal text-slate-400/80 dark:text-slate-500/80'
+                        : 'text-slate-950 dark:text-white'
+                  }`}
+                >
+                  {item.ch}
+                </span>
+              ))}
+            </div>
+          </div>
+
           <h1
-            style={delayStyle(70)}
-            className="moonbump-enter moonbump-cjk-heading font-display text-[clamp(2.25rem,4.8vw,4.15rem)] font-bold leading-[1.12] tracking-[-0.035em] text-slate-950 dark:text-white"
+            style={delayStyle(90)}
+            className="moonbump-enter moonbump-cjk-heading font-display mt-5 text-[clamp(1.65rem,3.3vw,2.65rem)] font-bold leading-[1.2] tracking-[-0.03em] text-slate-950 dark:text-white"
           >
             <Phrases text="一条命令，" />
-            <br />
             <span className="moonbump-hero-gradient">
               <Phrases text="一次干净利落的发版。" />
             </span>
           </h1>
 
           <p
-            style={{ ...delayStyle(140), textWrap: 'pretty' }}
-            className="moonbump-enter mx-auto mt-6 max-w-2xl text-[0.97rem] leading-relaxed text-slate-600 sm:text-[1.0625rem] dark:text-slate-400"
+            style={{ ...delayStyle(160), textWrap: 'pretty' }}
+            className="moonbump-enter mx-auto mt-5 max-w-2xl text-[0.97rem] leading-relaxed text-slate-600 sm:text-[1.0625rem] dark:text-slate-400"
           >
             专为 MoonBit 模块与 workspace 打造的交互式版本发布工具。
             结构化修改 <code className="font-mono text-[0.9em] text-slate-800 dark:text-slate-200">moon.mod</code>，按严格顺序执行生命周期脚本、commit、annotated tag 与推送 —— bumpp 的体验，原生属于 MoonBit。
           </p>
 
           <div
-            style={delayStyle(210)}
-            className="moonbump-enter mt-9 flex flex-col items-center justify-center gap-3.5 sm:flex-row"
+            style={delayStyle(220)}
+            className="moonbump-enter mt-8 flex flex-col items-center justify-center gap-3.5 sm:flex-row"
           >
             <a
               href="#/docs/quickstart"
@@ -103,7 +142,11 @@ export function HeroSection({ theme, onNavigate }: HeroSectionProps) {
         </div>
 
         {/* Dominant visual focal anchor: live xterm.js CLI & inline TUI showcase */}
-        <div style={delayStyle(320)} className="moonbump-enter-up mx-auto mt-14 max-w-4xl">
+        <div
+          id="playground"
+          style={delayStyle(320)}
+          className="moonbump-enter-up mx-auto mt-14 max-w-4xl scroll-mt-24"
+        >
           <XTermDemo theme={theme} activeScenario={scenario} onSelectScenario={setScenario} />
         </div>
       </div>

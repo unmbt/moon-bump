@@ -53,12 +53,15 @@ export function Footer({ onNavigate }: FooterProps) {
               e.preventDefault();
               onNavigate('/');
             }}
-            className="font-display inline-flex items-center gap-2 text-base font-bold tracking-tight text-slate-950 dark:text-white"
+            className="font-wordmark inline-flex items-center gap-2 text-base font-bold tracking-[-0.03em] text-slate-950 dark:text-white"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4.5 w-4.5 text-indigo-600 dark:text-indigo-400" fill="currentColor">
               <path d="M15.2 4.2a8.2 8.2 0 1 0 4.6 14.9A6.8 6.8 0 0 1 15.2 4.2z" />
             </svg>
-            moon-bump
+            <span>
+              moon<span className="text-slate-400/80 dark:text-slate-500/80">-</span>
+              <span className="text-indigo-600 dark:text-indigo-400">bump</span>
+            </span>
           </a>
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed">
             一条命令，一次干净利落的发版。专为 MoonBit 模块与 workspace 打造的交互式版本发布工具。

@@ -71,11 +71,11 @@ function StageArtifact({ activeIndex }: { activeIndex: number }) {
   return (
     <SpotlightCard
       reveal={false}
-      className="overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white/85 p-6 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.25)] backdrop-blur-sm sm:p-8 dark:border-white/[0.09] dark:bg-[#10121C]/90 dark:shadow-[0_28px_70px_-36px_rgba(0,0,0,0.8)]"
+      className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-white/85 p-6 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.25)] backdrop-blur-sm sm:p-8 dark:border-white/[0.09] dark:bg-[#10121C]/90 dark:shadow-[0_28px_70px_-36px_rgba(0,0,0,0.8)]"
     >
       {/* Subtle top metadata line */}
       <div className="mb-6 flex items-center justify-between gap-4 border-b border-slate-900/[0.07] pb-4 text-xs text-slate-500 dark:border-white/[0.07] dark:text-slate-400">
-        <span key={`cmd-${activeIndex}`} className="moonbump-fade-in truncate font-mono">
+        <span key={`cmd-${activeIndex}`} className="moonbump-fade-in min-w-0 truncate font-mono">
           {CHAPTERS[activeIndex].command}
         </span>
         <span className="shrink-0 font-mono tabular-nums">
@@ -339,10 +339,11 @@ export function ScrollStorySection({ onNavigate }: ScrollStorySectionProps) {
 
   return (
     <section
+      id="release-story"
       ref={sectionRef}
       data-testid="scroll-story-section"
       data-active-chapter={activeIndex}
-      className="relative border-t border-slate-900/[0.06] py-24 sm:py-32 dark:border-white/[0.06]"
+      className="relative scroll-mt-20 border-t border-slate-900/[0.06] py-24 sm:py-32 dark:border-white/[0.06]"
     >
       <div className="mx-auto max-w-6xl px-6">
         {/* Section opening */}
@@ -356,14 +357,14 @@ export function ScrollStorySection({ onNavigate }: ScrollStorySectionProps) {
         </Reveal>
 
         {/* 2-column sticky stage + scroll-illuminated timeline */}
-        <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
+        <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-16">
           {/* Left sticky visual stage */}
-          <div className="lg:sticky lg:top-28">
+          <div className="min-w-0 lg:sticky lg:top-28">
             <StageArtifact activeIndex={activeIndex} />
           </div>
 
           {/* Right scroll-driven timeline rail */}
-          <div className="relative pl-8 sm:pl-10">
+          <div className="relative min-w-0 pl-8 sm:pl-10">
             {/* Base vertical rail (x: 7px..9px, center: 8.0px) */}
             <div
               aria-hidden="true"

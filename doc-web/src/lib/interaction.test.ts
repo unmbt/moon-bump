@@ -12,6 +12,25 @@ import {
 import { buildHeadingIndex, searchPalette, suggestDocs } from './search';
 import { computeReadingProgress } from './scrollTimeline';
 import {
+  buildFeatherMaskGradient,
+  buildRulerTicks,
+  compactHeadingLabel,
+  computeBezierPoint,
+  computeJumpDurationMs,
+  computeRulerMap,
+  computeStaggeredCharProgress,
+  resolveVerticalCollisions,
+} from './rulerMath';
+import {
+  SPIRAL_SEGMENTS,
+  buildConstructionCircle,
+  buildSpiralArmMesh,
+  buildSpiralTicks,
+  evaluatePulseGlow,
+  hueRotateRgbYiq,
+  resolveSpiralProfile,
+} from './orbitalSpiral';
+import {
   WAVE_KEYFRAME_COUNT,
   WAVE_SAMPLES,
   buildWaveClipKeyframes,
@@ -210,4 +229,84 @@ test('ocean wave theme transition surges up for dark, down for light, and drives
     stepWaveParticles(pool, 0.04, 'dark');
   }
   assert.equal(pool.length, 0);
+});
+
+test('doc ruler math maps 0..100% ticks, Bézier arcs, staggered chars, and collision-free labels', () => {
+  const map = computeRulerMap(900, 64, 14);
+  assert.equal(map.base, 78);
+  assert.equal(map.span, 808);
+  assert.equal(map.drift(0), 78);
+  assert.ok(Math.abs(900 + map.drift(1) - (map.base + map.span)) < 0.001);
+  assert.equal(map.progressToY(0), map.base);
+  assert.equal(map.progressToY(1), map.base + map.span);
+  assert.equal(map.yToProgress(map.base), 0);
+  assert.equal(map.yToProgress(map.base + map.span), 1);
+
+  const ticks = buildRulerTicks(4000, 1, 5);
+  assert.equal(ticks.length, 101);
+  assert.equal(ticks[0].major, true);
+  assert.equal(ticks[5].major, true);
+  assert.equal(ticks[3].major, false);
+  assert.equal(ticks[100].docY, 4000);
+
+  const start = { x: 400, y: 120 };
+  const end = { x: 1100, y: 90 };
+  assert.deepEqual(computeBezierPoint(start, end, 0, -30), start);
+  assert.deepEqual(computeBezierPoint(start, end, 1, -30), end);
+  const mid = computeBezierPoint(start, end, 0.5, -30);
+  assert.ok(mid.x < (start.x + end.x) / 2);
+
+  const first = computeStaggeredCharProgress(0.35, 0, 6, 0.14, true);
+  const last = computeStaggeredCharProgress(0.35, 5, 6, 0.14, true);
+  assert.ok(last > first);
+  assert.equal(computeStaggeredCharProgress(0, 0, 6, 0.14, true), 0);
+  assert.equal(computeStaggeredCharProgress(1, 0, 6, 0.14, true), 1);
+
+  const separated = resolveVerticalCollisions([100, 102, 104, 105], 20, 80, 800);
+  for (let i = 1; i < separated.length; i += 1) {
+    assert.ok(separated[i] - separated[i - 1] >= 19.99);
+  }
+  assert.ok(separated[0] >= 80 && separated[separated.length - 1] <= 800);
+
+  assert.equal(compactHeadingLabel('快速上手', 16), '快速上手');
+  assert.ok(compactHeadingLabel('生命周期脚本与 annotated tag 推送流程', 16).endsWith('…'));
+
+  assert.ok(computeJumpDurationMs(100, 900) < computeJumpDurationMs(2500, 900));
+  assert.ok(buildFeatherMaskGradient('right').startsWith('linear-gradient(to left, black 42%'));
+});
+
+test('orbital spiral geometry builds 6 desktop arms, micro-ticks, dashed circle, and YIQ pulses', () => {
+  const desktop = resolveSpiralProfile(1440, 900);
+  assert.equal(desktop.mobile, false);
+  assert.equal(desktop.arms, 6);
+  assert.equal(desktop.ticksPerArm, 16);
+
+  const mobile = resolveSpiralProfile(390, 844);
+  assert.equal(mobile.mobile, true);
+  assert.equal(mobile.arms, 3);
+
+  const mesh = buildSpiralArmMesh(desktop);
+  assert.equal(mesh.vertexCount, 6 * (SPIRAL_SEGMENTS + 1) * 2);
+  assert.equal(mesh.indexCount, 6 * SPIRAL_SEGMENTS * 6);
+
+  const ticks = buildSpiralTicks(desktop, 6);
+  assert.equal(ticks.length, 6 * 16 * 4);
+  const dx = ticks[2] - ticks[0];
+  const dy = ticks[3] - ticks[1];
+  assert.ok(Math.abs(Math.hypot(dx, dy) - 12) < 0.01);
+
+  const circ = buildConstructionCircle(desktop);
+  assert.ok(circ.length >= 8 * 4);
+  const r0 = Math.hypot(circ[0], circ[1]);
+  assert.ok(Math.abs(r0 - desktop.circFrac * desktop.rMax) < 0.01);
+
+  assert.equal(evaluatePulseGlow(0.02, 0, 0), 0);
+  const peakT = 0.5 / 3;
+  assert.ok(evaluatePulseGlow(peakT - 0.02, 0, 0) > evaluatePulseGlow(peakT + 0.02, 0, 0));
+
+  const blue: [number, number, number] = [45 / 255, 129 / 255, 1];
+  const same = hueRotateRgbYiq(blue, 0);
+  assert.ok(Math.abs(same[0] - blue[0]) < 0.02 && Math.abs(same[2] - blue[2]) < 0.02);
+  const rotated = hueRotateRgbYiq(blue, 0.4 * Math.PI * 2);
+  assert.ok(Math.hypot(rotated[0] - blue[0], rotated[1] - blue[1], rotated[2] - blue[2]) > 0.4);
 });

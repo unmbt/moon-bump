@@ -24,6 +24,7 @@ import {
 import { getDocBySlug } from './lib/docsCatalog';
 import { BASE_TITLE } from './lib/site';
 import { createDoubleShiftDetector } from './lib/interaction';
+import type { DocHeading } from './lib/markdown';
 import { restoreScrollWhenReady, scrollToAnchorWhenReady } from './lib/scrollTo';
 import { AmbientBackground } from './components/AmbientBackground';
 import { TopNav, type ActiveRouteSection } from './components/TopNav';
@@ -31,6 +32,7 @@ import { HeroSection } from './components/HeroSection';
 import { ScrollStorySection } from './components/ScrollStorySection';
 import { EcosystemFlowSection } from './components/EcosystemFlowSection';
 import { ArchitectureBento } from './components/ArchitectureBento';
+import { DocRuler } from './components/DocRuler';
 import { CommandPalette } from './components/CommandPalette';
 import { NotFound } from './components/NotFound';
 import { Footer } from './components/Footer';
@@ -47,6 +49,13 @@ const ChangelogPage = lazy(() =>
 );
 
 const SCROLL_MEMORY_KEY = 'moonbump-scroll-memory';
+
+const HOME_RULER_SECTIONS: DocHeading[] = [
+  { id: 'playground', text: '在线演示', level: 2 },
+  { id: 'release-story', text: '五步节律', level: 2 },
+  { id: 'release-flow', text: '发布管线', level: 2 },
+  { id: 'architecture-bento', text: '工程证据', level: 2 },
+];
 
 function parseHashRoute(hash: string): { path: string; anchor?: string } {
   const cleaned = hash.replace(/^#/, '');
@@ -134,6 +143,7 @@ export function App() {
   const scrollMemoryRef = useRef<Map<string, number>>(loadScrollMemory());
   const suppressHashRef = useRef<string | null>(null);
   const cancelPendingScrollRef = useRef<(() => void) | null>(null);
+  const homeContainerRef = useRef<HTMLDivElement>(null);
 
   // Sync system prefers-color-scheme live changes
   useEffect(() => {
@@ -402,7 +412,10 @@ export function App() {
       data-theme={resolvedTheme}
       className="relative flex min-h-screen flex-col text-slate-900 transition-colors dark:text-slate-100"
     >
-      <AmbientBackground reactive={activeSection === 'home'} />
+      <AmbientBackground
+        reactive={activeSection === 'home'}
+        showStaticOrbit={activeSection !== 'home'}
+      />
 
       <TopNav
         activeSection={activeSection === 'unknown' ? null : activeSection}
@@ -415,12 +428,21 @@ export function App() {
 
       <main className="flex-1">
         {activeSection === 'home' && (
-          <>
+          <div ref={homeContainerRef} className="lg:pr-[60px]">
             <HeroSection theme={resolvedTheme} onNavigate={navigate} />
             <ScrollStorySection onNavigate={navigate} />
             <EcosystemFlowSection />
             <ArchitectureBento onNavigate={navigate} />
-          </>
+            <DocRuler
+              slug="home"
+              routeBase="/"
+              headings={HOME_RULER_SECTIONS}
+              articleRef={homeContainerRef}
+              contentReady
+              updateHash={false}
+              ariaLabel="首页阅读进度标尺"
+            />
+          </div>
         )}
 
         {isDocsRoute && (

@@ -60,7 +60,10 @@ function CardLink({ label, route, onNavigate }: { label: string; route: string; 
 
 export function ArchitectureBento({ onNavigate }: ArchitectureBentoProps) {
   return (
-    <section className="relative border-t border-slate-900/[0.06] py-24 sm:py-32 dark:border-white/[0.06]">
+    <section
+      id="architecture-bento"
+      className="relative scroll-mt-20 border-t border-slate-900/[0.06] py-24 sm:py-32 dark:border-white/[0.06]"
+    >
       <div className="mx-auto max-w-6xl px-5 sm:px-6">
         <Reveal className="mb-14 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div className="max-w-xl">

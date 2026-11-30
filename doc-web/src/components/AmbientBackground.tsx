@@ -6,13 +6,18 @@ const GRAIN_TEXTURE =
 interface AmbientBackgroundProps {
   /** Whether to enable scroll-reactive phase drift (home page) */
   reactive?: boolean;
+  /** Whether to render the faint static concentric SVG rings (disabled when HeroSpiralCanvas is active) */
+  showStaticOrbit?: boolean;
 }
 
 /**
  * Restrained lunar atmospheric background with compositor-only scroll parallax.
  * Gently shifts light field angle & lunar arc rotation as the reader scrolls.
  */
-export function AmbientBackground({ reactive = true }: AmbientBackgroundProps) {
+export function AmbientBackground({
+  reactive = true,
+  showStaticOrbit = true,
+}: AmbientBackgroundProps) {
   const primaryGlowRef = useRef<HTMLDivElement>(null);
   const secondaryGlowRef = useRef<HTMLDivElement>(null);
   const orbitalSvgRef = useRef<SVGSVGElement>(null);
@@ -91,26 +96,28 @@ export function AmbientBackground({ reactive = true }: AmbientBackgroundProps) {
         }}
       />
 
-      {/* Faint architectural orbital arcs (ultra-low contrast, tactile precision) */}
-      <svg
-        ref={orbitalSvgRef}
-        viewBox="0 0 1200 1200"
-        className="absolute top-[-340px] left-1/2 h-[1160px] w-[1160px] -translate-x-1/2 text-slate-900/[0.045] will-change-transform dark:text-indigo-200/[0.055]"
-        fill="none"
-      >
-        <circle cx="600" cy="600" r="360" stroke="currentColor" strokeWidth="1" />
-        <circle
-          cx="600"
-          cy="600"
-          r="480"
-          stroke="currentColor"
-          strokeWidth="1"
-          strokeDasharray="4 10"
-        />
-        <circle cx="600" cy="600" r="590" stroke="currentColor" strokeWidth="0.75" />
-        <line x1="600" y1="10" x2="600" y2="1190" stroke="currentColor" strokeWidth="0.5" />
-        <line x1="10" y1="600" x2="1190" y2="600" stroke="currentColor" strokeWidth="0.5" />
-      </svg>
+      {/* Faint architectural orbital arcs (shown on inner docs pages; home uses HeroSpiralCanvas) */}
+      {showStaticOrbit && (
+        <svg
+          ref={orbitalSvgRef}
+          viewBox="0 0 1200 1200"
+          className="absolute top-[-340px] left-1/2 h-[1160px] w-[1160px] -translate-x-1/2 text-slate-900/[0.045] will-change-transform dark:text-indigo-200/[0.055]"
+          fill="none"
+        >
+          <circle cx="600" cy="600" r="360" stroke="currentColor" strokeWidth="1" />
+          <circle
+            cx="600"
+            cy="600"
+            r="480"
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeDasharray="4 10"
+          />
+          <circle cx="600" cy="600" r="590" stroke="currentColor" strokeWidth="0.75" />
+          <line x1="600" y1="10" x2="600" y2="1190" stroke="currentColor" strokeWidth="0.5" />
+          <line x1="10" y1="600" x2="1190" y2="600" stroke="currentColor" strokeWidth="0.5" />
+        </svg>
+      )}
 
       {/* Ultra-fine film grain adds tactile depth to the flat canvas (esp. dark mode) */}
       <div

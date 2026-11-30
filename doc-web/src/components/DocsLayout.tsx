@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, PanelLeft, Search, X } from 'lucide-react';
 import { DOC_SECTIONS, getDocBySlug, getDocNeighbors } from '../lib/docsCatalog';
 import { extractHeadings } from '../lib/markdown';
 import { REPO_BLOB_BASE } from '../lib/site';
 import { computeReadingProgress } from '../lib/scrollTimeline';
-import { scrollToHeadingById } from '../lib/scrollTo';
 import { useDocContent } from '../hooks/useDocContent';
+import { DocRuler } from './DocRuler';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { NotFound } from './NotFound';
 
@@ -53,11 +53,7 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
   const drawerRef = useRef<HTMLDialogElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
-  const tocListRef = useRef<HTMLUListElement>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeHeadingId, setActiveHeadingId] = useState<string>('');
-  const [tocIndicator, setTocIndicator] = useState<{ y: number; h: number } | null>(null);
-  const manualJumpUntilRef = useRef<number>(0);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const section of DOC_SECTIONS) initial[section.id] = section.defaultOpen ?? true;
@@ -72,7 +68,7 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
     );
   }, [doc.sectionId]);
 
-  // Scroll-spy for the outline + reading progress bar (rAF-throttled)
+  // Top reading progress hairline (rAF-throttled)
   useEffect(() => {
     let raf = 0;
     const update = () => {
@@ -83,19 +79,6 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
         const progress = computeReadingProgress(rect.top, rect.height, window.innerHeight);
         progressRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
       }
-      if (headings.length === 0) {
-        setActiveHeadingId('');
-        return;
-      }
-      if (performance.now() < manualJumpUntilRef.current) return;
-      let current = headings[0].id;
-      for (const h of headings) {
-        const el = document.getElementById(h.id);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= 130) current = h.id;
-        else break;
-      }
-      setActiveHeadingId(current);
     };
     const onScroll = () => {
       if (!raf) raf = window.requestAnimationFrame(update);
@@ -108,18 +91,7 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
       window.removeEventListener('resize', onScroll);
       if (raf) window.cancelAnimationFrame(raf);
     };
-  }, [headings]);
-
-  // Sliding outline indicator follows the active heading link
-  useLayoutEffect(() => {
-    const list = tocListRef.current;
-    const link = list?.querySelector<HTMLElement>(`[data-heading-id="${CSS.escape(activeHeadingId)}"]`);
-    if (!list || !link) {
-      setTocIndicator(null);
-      return;
-    }
-    setTocIndicator({ y: link.offsetTop, h: link.offsetHeight });
-  }, [activeHeadingId, headings]);
+  }, [doc.slug, content]);
 
   // Native <dialog> drawer for the mobile sidebar (Esc, focus trap, backdrop)
   useEffect(() => {
@@ -301,8 +273,8 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
         </aside>
       </dialog>
 
-      {/* VitePress-like 3-column layout */}
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[232px_minmax(0,1fr)] xl:grid-cols-[232px_minmax(0,1fr)_196px]">
+      {/* Left sidebar + article + reserved right gutter for the fixed DocRuler & flying TOC */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[216px_minmax(0,1fr)_212px] xl:gap-10 xl:grid-cols-[232px_minmax(0,1fr)_232px]">
         <aside className="hidden lg:block">
           <div className="moonbump-quiet-scroll sticky top-24 max-h-[calc(100vh-7.5rem)] overflow-y-auto">
             {searchTrigger}
@@ -310,7 +282,7 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
           </div>
         </aside>
 
-        <article ref={articleRef} className="min-w-0">
+        <article id="doc-article" ref={articleRef} className="min-w-0">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex min-w-0 items-center gap-2">
               <span>文档</span>
@@ -333,12 +305,13 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
           {content === null ? (
             <ArticleSkeleton />
           ) : (
-            <div key={doc.slug} className="moonbump-fade-in">
+            <div key={doc.slug}>
               <MarkdownRenderer
                 content={content}
                 currentRepoPath={doc.repoPath}
                 routeBase={`/docs/${doc.slug}`}
                 onNavigate={onNavigate}
+                interactiveTitle
               />
             </div>
           )}
@@ -391,70 +364,18 @@ function DocsReader({ slug, onNavigate, onOpenSearch }: DocsLayoutProps) {
           </nav>
         </article>
 
-        {/* Right sticky On-This-Page outline with sliding indicator */}
-        <aside className="hidden xl:block">
-          <div className="moonbump-quiet-scroll sticky top-24 max-h-[calc(100vh-7.5rem)] overflow-y-auto pl-4">
-            <div className="mb-3 text-xs font-semibold text-slate-900 dark:text-slate-100">本页目录</div>
-            {content === null ? (
-              <div className="space-y-2">
-                {[70, 85, 60, 75].map((w, i) => (
-                  <div
-                    key={i}
-                    style={{ width: `${w}%` }}
-                    className="moonbump-shimmer h-2.5 rounded bg-slate-900/[0.04] dark:bg-white/[0.04]"
-                  />
-                ))}
-              </div>
-            ) : headings.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500">本页无二级章节</p>
-            ) : (
-              <div className="relative">
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 bottom-0 -left-4 w-px bg-slate-900/[0.08] dark:bg-white/[0.08]"
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute -left-4 w-[2px] rounded-full bg-indigo-600 transition-[transform,height,opacity] duration-300 ease-[cubic-bezier(0.22,0.8,0.24,1)] dark:bg-indigo-400"
-                  style={{
-                    top: 0,
-                    height: tocIndicator?.h ?? 0,
-                    transform: `translateY(${tocIndicator?.y ?? 0}px)`,
-                    opacity: tocIndicator ? 1 : 0,
-                  }}
-                />
-                <ul ref={tocListRef} className="relative space-y-1 text-xs">
-                  {headings.map((h) => {
-                    const active = h.id === activeHeadingId;
-                    return (
-                      <li key={h.id} className={h.level === 3 ? 'pl-3' : ''}>
-                        <a
-                          href={`#/docs/${doc.slug}#${h.id}`}
-                          data-heading-id={h.id}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            manualJumpUntilRef.current = performance.now() + 900;
-                            setActiveHeadingId(h.id);
-                            history.replaceState(history.state, '', `#/docs/${doc.slug}#${h.id}`);
-                            scrollToHeadingById(h.id);
-                          }}
-                          className={`block truncate py-0.5 transition-colors duration-200 ${
-                            active
-                              ? 'font-medium text-indigo-600 dark:text-indigo-400'
-                              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                          }`}
-                        >
-                          {h.text}
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </div>
-        </aside>
+        {/* Reserved breathing gutter so prose never collides with the fixed right DocRuler */}
+        <div aria-hidden="true" className="hidden lg:block" />
       </div>
+
+      {/* ArtCraft-inspired right-edge ruler scrollbar + flying-char directory */}
+      <DocRuler
+        slug={doc.slug}
+        routeBase={`/docs/${doc.slug}`}
+        headings={headings}
+        articleRef={articleRef}
+        contentReady={content !== null}
+      />
     </div>
   );
 }

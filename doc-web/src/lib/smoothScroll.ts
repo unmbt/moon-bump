@@ -12,10 +12,10 @@ export interface SmoothScrollConfig {
 }
 
 export const DEFAULT_SMOOTH_SCROLL_CONFIG: SmoothScrollConfig = {
-  damping: 7.8,
-  maxImpulsePx: 190,
-  maxVelocityPxPerSec: 1950,
-  maxLeadPx: 680,
+  damping: 10.5,
+  maxImpulsePx: 480,
+  maxVelocityPxPerSec: 5850,
+  maxLeadPx: 1800,
   stopThresholdPx: 0.35,
 };
 

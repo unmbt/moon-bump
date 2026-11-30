@@ -14,6 +14,8 @@
       'Noto Sans CJK SC';
     --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', var(--font-cjk),
       system-ui, -apple-system, sans-serif;
+    --font-wordmark: 'Space Grotesk Variable', 'Space Grotesk', var(--font-cjk), system-ui,
+      -apple-system, sans-serif;
     --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', var(--font-cjk), system-ui,
       -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo,
@@ -97,6 +99,10 @@
     font-family: var(--font-display);
   }
 
+  .font-wordmark {
+    font-family: var(--font-wordmark);
+  }
+
   code, pre, kbd, .font-mono {
     font-family: var(--font-mono);
   }
@@ -123,14 +129,18 @@
 }
 
 /* Hero headline accent: quiet ink → moonlight gradient */
-.moonbump-hero-gradient {
+.moonbump-hero-gradient,
+.moonbump-hero-gradient > span {
   background-image: linear-gradient(100deg, #0b0d14 0%, #312e81 55%, #4f46e5 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
-.dark .moonbump-hero-gradient {
+.dark .moonbump-hero-gradient,
+.dark .moonbump-hero-gradient > span {
   background-image: linear-gradient(100deg, #ffffff 0%, #c7d2fe 55%, #a5b4fc 100%);
 }
 
@@ -985,4 +995,51 @@ html.theme-transitioning *::after {
   dialog.moonbump-dialog::backdrop {
     transition: none;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* ArtCraft-inspired Document Ruler Scrollbar & Flying-Char TOC       */
+/* ------------------------------------------------------------------ */
+
+html[data-doc-ruler='on'] {
+  scrollbar-width: none;
+}
+
+html[data-doc-ruler='on']::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.doc-ruler-digits {
+  display: inline-flex;
+  height: 1em;
+  line-height: 1;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-ruler-digit-col {
+  display: flex;
+  flex-direction: column;
+  transition: transform 280ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  will-change: transform;
+}
+
+.doc-ruler-digit-col > span {
+  display: block;
+  height: 1em;
+  line-height: 1;
+}
+
+.doc-hero-title {
+  position: relative;
+  z-index: 42;
+  overflow: visible;
+}
+
+.doc-title-char {
+  display: inline-block;
+  will-change: transform, color;
+  transform-origin: center center;
 }

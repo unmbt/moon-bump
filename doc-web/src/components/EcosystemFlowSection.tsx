@@ -133,7 +133,10 @@ export function EcosystemFlowSection() {
     [...INPUT_NODES, ...OUTPUT_NODES].find((n) => n.id === focusedId) ?? INPUT_NODES[0];
 
   return (
-    <section className="relative border-t border-slate-900/[0.06] py-24 sm:py-32 dark:border-white/[0.06]">
+    <section
+      id="release-flow"
+      className="relative scroll-mt-20 border-t border-slate-900/[0.06] py-24 sm:py-32 dark:border-white/[0.06]"
+    >
       <div className="mx-auto max-w-6xl px-5 sm:px-6">
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-medium tracking-wide text-indigo-600 dark:text-indigo-400">

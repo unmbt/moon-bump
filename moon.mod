@@ -26,7 +26,7 @@ preferred_target = "native"
 description = "An elegant, interactive version bumping and release tool for MoonBit packages."
 
 import {
-  "unmbt/moon-manifest@0.4.0",
+  "unmbt/moon-manifest@0.5.0",
   "unmbt/cac@0.1.1",
   "unmbt/clack@0.1.2",
   "mizchi/semver@0.1.2",

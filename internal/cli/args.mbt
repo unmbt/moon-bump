@@ -131,24 +131,22 @@ fn build_cli() -> @cac.CAC {
 ///|
 pub fn parse_argv(
   values : Array[String],
-) -> Result[CliParseOutcome, @model.AppError] {
+) -> CliParseOutcome raise @model.AppError {
   if values is ["work", "init", .. rest] {
-    return Ok(
-      Parsed({
-        raw: @model.RawOptions::empty(),
-        config_path: None,
-        workspace_init: true,
-        workspace_paths: rest.to_owned(),
-      }),
-    )
+    return Parsed({
+      raw: @model.RawOptions::empty(),
+      config_path: None,
+      workspace_init: true,
+      workspace_paths: rest.to_owned(),
+    })
   }
   let cli = build_cli()
   let outcome = cli.parse(argv=values, run=false) catch {
-    error => return Err(InvalidArgument("failed to parse arguments: \{error}"))
+    error => raise InvalidArgument("failed to parse arguments: \{error}")
   }
   match outcome {
-    Help(text) => Ok(Help(text))
-    Version(_) => Ok(Version(VERSION))
+    Help(text) => Help(text)
+    Version(_) => Version(VERSION)
     Matched(ctx) => {
       let workspace = ctx.command_name == "work"
       let positional = ctx.args.copy()
@@ -210,15 +208,13 @@ pub fn parse_argv(
         Some(value) => Some(value)
         None => ctx.string("configFilePath")
       }
-      Ok(
-        Parsed({ raw, config_path, workspace_init: false, workspace_paths: [], }),
-      )
+      Parsed({ raw, config_path, workspace_init: false, workspace_paths: [], })
     }
   }
 }
 
 ///|
-pub fn parse_args() -> Result[CliParseOutcome, @model.AppError] {
+pub fn parse_args() -> CliParseOutcome raise @model.AppError {
   let argv = @env.args()
   parse_argv(if argv.length() > 1 { argv[1:].to_owned() } else { [] })
 }

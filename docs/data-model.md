@@ -403,11 +403,23 @@ pub(all) struct ReleasePlan {
 
 ///|
 pub fn ReleasePlan::is_noop(self : ReleasePlan) -> Bool {
-  self.new_version == self.current_version && self.edits.length() == 0
+  if self.edits.length() > 0 {
+    return false
+  }
+  if self.options.workspace_bumps.length() > 0 &&
+    self.new_version == "workspace" {
+    return true
+  }
+  self.commit_message is None &&
+  self.tag_name is None &&
+  !self.options.push &&
+  !self.options.update &&
+  self.options.execute is None &&
+  self.scripts.is_empty()
 }
 ```
 
-由 `build_plan()` 产生，是 `execute()` 的输入。提供 `is_noop()` 方法判断发布计划是否无需做任何变更。
+由 `build_plan()` 产生，是 `execute()` 的输入。提供 `is_noop()` 方法判断发布计划是否完全没有任何文件或发布动作需要执行（与 `bumpp` 对齐：单模块 `as-is` 只要启用了提交/标签/推送/脚本即不属于 no-op）。
 
 ### ProgressEvent — 进度事件
 
@@ -431,13 +443,13 @@ pub(all) enum ProgressEvent {
 
 ```moonbit
 ///|
-pub(all) enum AppError {
+pub(all) suberror AppError {
   InvalidArgument(String)      // 无效参数
   Config(String)               // 配置错误
   Manifest(String)             // 清单文件错误
   Io(String)                   // I/O 错误
   Git(String)                  // Git 操作错误
-  CommandFailed(String, Int)   // 命令执行失败（命令, 退出码）
+  CommandFailed(String, Int32) // 命令执行失败（命令, 退出码）
   Partial(String)              // 部分完成（含已完成步骤信息）
   Aborted                      // 用户取消
 }

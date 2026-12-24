@@ -43,10 +43,9 @@ graph TB
     end
 
     subgraph "基础设施层 Infrastructure"
-        MANIFEST["internal/manifest<br/>moon.mod 清单操作"]
+        MANIFEST["internal/manifest<br/>moon.mod / moon.work 清单操作"]
         GIT["internal/git<br/>Git 操作封装"]
         PROCESS["internal/process<br/>子进程管理"]
-        PLATFORM["internal/platform<br/>平台抽象 (C FFI)"]
     end
 
     subgraph "外部依赖"
@@ -61,12 +60,13 @@ graph TB
     CMD --> CLI
     CMD --> CONFIG
     CMD --> WORKFLOW
-    CMD --> PLATFORM
+    CMD --> PROCESS
 
     CLI --> MODEL
     CLI --> CAC
     CLI --> CLACK
     CONFIG --> MODEL
+    CONFIG --> MANIFEST
     CONFIG --> SEMVER
 
     WORKFLOW --> MODEL
@@ -89,26 +89,24 @@ graph TB
 ### 入口层（Entry Point）
 
 `cmd/moon-bump` 是唯一的可执行包，负责：
-- Windows 平台 UTF-8 代码页设置（通过 C FFI 调用 `SetConsoleOutputCP(65001)`）
 - 编排整个应用流程（解析 → 加载 → 检查 → 选择 → 计划 → 确认 → 执行）
-- 顶层错误处理和退出码管理
+- 顶层 `AppError` 捕获、异步取消处理与退出码管理
 
 ### 接口层（Interface）
 
-- **`internal/cli`**：用户交互界面，包括参数解析、交互式版本选择、发布确认和进度输出。使用 pre-build 步骤嵌入 `moon.mod` 获取应用版本号。
-- **`internal/config`**：配置管理，负责加载 `bump.config.json`、与 CLI 参数合并、规范化为最终 `Options`。
+- **`internal/cli`**：用户交互界面，按职责拆分为参数解析（`args.mbt`）、终端 I/O 与进度报告（`io.mbt`）、提交彩色打印（`commits.mbt`）以及交互式提示（`prompt_*.mbt`）。使用 `dev_build` 步骤从 `moon.mod` 生成 `VERSION` 常量。
+- **`internal/config`**：配置管理，负责加载 `bump.config.json`（含严格字段校验与 workspace 根目录回退）、与 CLI 参数合并、规范化为最终 `Options`。
 
 ### 业务层（Business Logic）
 
-- **`internal/workflow`**：核心业务流程编排器，实现 inspect → build_plan → execute 三阶段管道。
-- **`internal/model`**：纯数据模型层，定义所有类型、错误枚举、版本计算逻辑。不依赖任何 I/O。
+- **`internal/workflow`**：核心业务流程编排器，实现 inspect（含单次扫描共享的 `inspect_workspace_members`） → build_plan → execute 三阶段管道。
+- **`internal/model`**：纯数据模型层，定义所有类型、`suberror AppError`、路径纯函数与版本计算逻辑。不依赖任何 I/O。
 
 ### 基础设施层（Infrastructure）
 
-- **`internal/manifest`**：`moon.mod` 文件操作，使用 TOML tokenizer 精确修改版本号字段，支持普通文本的边界感知替换。
-- **`internal/git`**：Git 命令封装（status、log、add、commit、tag、push），包含 Conventional Commits 解析。
-- **`internal/process`**：跨平台子进程执行（Windows 使用 `cmd /c`，Unix 使用 `sh -c`）。
-- **`internal/platform`**：平台特定代码，目前仅有 Windows 代码页管理的 C FFI。
+- **`internal/manifest`**：`moon.mod` / `moon.work` 文件操作，使用 `unmbt/moon-manifest` 单次 AST 解析无损修改版本号并提取脚本，支持普通文本的边界与 SemVer 后缀感知替换。
+- **`internal/git`**：Git 命令封装（status、log、add、commit `--allow-empty`、tag、push），包含 Conventional Commits 解析。
+- **`internal/process`**：跨平台子进程执行（Windows 使用 `cmd /d /s /c`，Unix 使用 `sh -c`）。Windows 终端 UTF-8 与 VT 序列能力由 `unmbt/clack` 与 `moonbitlang/core/async/stdio` 原生处理。
 
 ## 5. 与 bumpp 的架构对照
 
@@ -140,9 +138,9 @@ graph TB
 
 不使用 OOP 状态管理类（如 bumpp 的 `Operation`），所有状态通过 `struct` 在函数间传递。这符合 MoonBit 的函数式编程风格。
 
-### Result 错误传播
+### `suberror AppError` 与 `raise` 错误传播
 
-所有可失败操作返回 `Result[T, AppError]`，使用 match + early return 模式一致地传播错误。
+所有可失败操作声明 `raise AppError`，利用 MoonBit 原生受检错误机制自动向上传播，在顶层 `main` 统一 `catch` 处理，避免层层手动 `Result` 拆包样板。
 
 ### Partial Failure 处理
 

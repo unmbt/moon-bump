@@ -8,15 +8,14 @@ moon-bump 的执行分为 9 个主要阶段：
 
 | # | 阶段 | 入口函数 | 说明 |
 |---|------|----------|------|
-| 1 | 初始化 | `main` | Windows 代码页设置 |
-| 2 | 参数解析 | `@cli.parse_args()` | 解析命令行参数 |
-| 3 | 配置加载 | `@config.load()` | 合并配置文件与 CLI 参数 |
-| 4 | 环境检查 | `@workflow.inspect()` | Git 状态、文件发现、版本获取 |
-| 5 | 版本选择 | `@cli.prompt_release()` | 交互式版本选择（如需要） |
-| 6 | 版本计算 | `@workflow.resolve_version()` | 计算新版本号 |
-| 7 | 计划构建 | `@workflow.build_plan()` | 构建文件编辑和 Git 操作计划 |
-| 8 | 用户确认 | `@cli.confirm_plan()` | 展示摘要并确认 |
-| 9 | 计划执行 | `@workflow.execute()` | 执行所有文件和 Git 操作 |
+| 1 | 参数解析 | `@cli.parse_args()` | 解析命令行参数 |
+| 2 | 配置加载 | `@config.load()` | 合并配置文件与 CLI 参数（支持 workspace 根目录回退） |
+| 3 | 环境检查 | `@workflow.inspect()` / `inspect_workspace_members()` | Git 状态、文件发现、版本获取 |
+| 4 | 版本选择 | `@cli.prompt_release()` / `prompt_workspace_selection()` | 交互式版本选择（如需要） |
+| 5 | 版本计算 | `@workflow.resolve_version()` | 计算新版本号 |
+| 6 | 计划构建 | `@workflow.build_plan()` | 构建文件编辑和 Git 操作计划 |
+| 7 | 用户确认 | `@cli.confirm_plan()` | 展示摘要并确认 |
+| 8 | 计划执行 | `@workflow.execute()` | 执行所有文件和 Git 操作 |
 
 ## 2. 完整执行流程图
 
@@ -96,7 +95,7 @@ async fn main {
 
 ### 3.2 参数解析阶段
 
-`@cli.parse_args()` 读取进程参数（跳过程序名），通过 `@argparse` 解析为 `ParsedArgs`：
+`@cli.parse_args()` 读取进程参数（跳过程序名），通过 `unmbt/cac` 解析为 `CliParseOutcome`（`Help` / `Version` / `Parsed(ParsedArgs)`）：
 
 **解析规则**：
 1. 定义 12 个 flag 参数（如 `--all`、`--push`、`--no-commit`）
@@ -226,13 +225,15 @@ flowchart TD
 
 ### 3.8 用户确认阶段
 
-如果 `plan.is_noop()` 为 true（版本未改变且无编辑），输出提示并不做任何操作：
+如果 `plan.is_noop()` 为 true（无文件编辑且没有任何待执行的 commit / tag / push / update / execute / 生命周期脚本，或独立版本 workspace 全部未改动），输出提示并不做任何操作：
 
 ```
 Version unchanged at 0.1.0; nothing to do
 ```
 
-如果版本有变动且 `confirm == true`（默认），展示发布摘要并等待用户确认：
+如果选择 `as-is`（保持当前版本不变）但仍配置了提交、标签、推送或脚本（默认行为，对齐 `bumpp`），则**不会**判为 no-op，依然进入确认并展示摘要（`files: (none)`），执行钩子、`git commit --allow-empty`、打标与推送。
+
+如果 `confirm == true`（默认），展示发布摘要并等待用户确认：
 
 ```
 Release 0.1.0 -> 0.2.0

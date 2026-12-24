@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/moon-bump/internal/model"
 
 import {
@@ -6,21 +6,27 @@ import {
 }
 
 // Values
+pub fn find_workspace_bump(Array[WorkspaceBump], String) -> WorkspaceBump?
+
 pub fn format_version_string(String, String) -> String
+
+pub fn is_absolute_path(String) -> Bool
+
+pub fn is_manifest_path(String) -> Bool
 
 pub fn is_release_input(String) -> Bool
 
 pub fn needs_commits(ReleaseSpec) -> Bool
 
-pub fn parse_release(String) -> Result[ReleaseSpec, AppError]
+pub fn parse_release(String) -> ReleaseSpec raise AppError
 
-pub fn resolve_version(String, ReleaseSpec, String, Array[Commit]) -> Result[String, AppError]
+pub fn resolve_path(String, String) -> String
+
+pub fn resolve_version(String, ReleaseSpec, String, Array[Commit]) -> String raise AppError
 
 // Errors
-
-// Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) enum AppError {
+pub(all) suberror AppError {
   InvalidArgument(String)
   Config(String)
   Manifest(String)
@@ -35,6 +41,7 @@ pub fn AppError::message(Self) -> String
 pub fn AppError::not_equal(Self, Self) -> Bool
 pub fn AppError::to_repr(Self) -> @debug.Repr
 
+// Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) struct Commit {
   hash : String
@@ -74,6 +81,7 @@ pub(all) struct LifecycleScripts {
 }
 pub fn LifecycleScripts::empty() -> Self
 pub fn LifecycleScripts::equal(Self, Self) -> Bool
+pub fn LifecycleScripts::is_empty(Self) -> Bool
 pub fn LifecycleScripts::not_equal(Self, Self) -> Bool
 pub fn LifecycleScripts::to_repr(Self) -> @debug.Repr
 

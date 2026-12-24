@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/moon-bump/internal/manifest"
 
 import {
@@ -6,27 +6,27 @@ import {
 }
 
 // Values
-pub async fn build_edit(String, String, String, String) -> Result[@model.FileEdit?, @model.AppError]
+pub async fn build_edit(String, String, String, String) -> @model.FileEdit? raise @model.AppError
 
-pub async fn discover_files(@model.Options) -> Result[Array[String], @model.AppError]
+pub async fn discover_files(@model.Options) -> Array[String] raise @model.AppError
 
-pub async fn discover_workspace_files(String) -> Result[(String, Array[String]), @model.AppError]
+pub async fn discover_workspace_files(String) -> (String, Array[String]) raise @model.AppError
 
-pub async fn find_workspace_root(String) -> Result[String?, @model.AppError]
+pub async fn find_workspace_root(String) -> String? raise @model.AppError
 
-pub async fn inspect_manifest(String, String) -> Result[(String, @model.LifecycleScripts), @model.AppError]
+pub async fn inspect_manifest(String, String) -> (String, @model.LifecycleScripts) raise @model.AppError
 
-pub fn parse_workspace_members(String) -> Result[Array[String], @model.AppError]
+pub fn parse_workspace_members(String) -> Array[String] raise @model.AppError
 
-pub fn read_scripts(String) -> Result[@model.LifecycleScripts, @model.AppError]
+pub fn read_scripts(String) -> @model.LifecycleScripts raise @model.AppError
 
-pub fn read_version(String) -> Result[String, @model.AppError]
+pub fn read_version(String) -> String raise @model.AppError
 
 pub fn update_text_version(String, String, String) -> String
 
-pub fn update_version(String, String) -> Result[String, @model.AppError]
+pub fn update_version(String, String) -> String raise @model.AppError
 
-pub async fn write_edit(String, @model.FileEdit) -> Result[Unit, @model.AppError]
+pub async fn write_edit(String, @model.FileEdit) -> Unit raise @model.AppError
 
 // Errors
 

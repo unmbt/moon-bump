@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/moon-bump/internal/workflow"
 
 import {
@@ -6,15 +6,19 @@ import {
 }
 
 // Values
-pub async fn build_plan(@model.ReleaseContext, String) -> Result[@model.ReleasePlan, @model.AppError]
+pub fn apply_workspace_selection(@model.ReleaseContext, Array[@model.ReleaseContext], Array[@model.WorkspaceBump]) -> @model.ReleaseContext raise @model.AppError
 
-pub async fn execute(@model.ReleasePlan, emit? : async (@model.ProgressEvent) -> Unit) -> Result[Unit, @model.AppError]
+pub async fn build_plan(@model.ReleaseContext, String) -> @model.ReleasePlan raise @model.AppError
 
-pub async fn inspect(@model.Options) -> Result[@model.ReleaseContext, @model.AppError]
+pub async fn execute(@model.ReleasePlan, emit? : async (@model.ProgressEvent) -> Unit noraise) -> Unit raise @model.AppError
 
-pub fn resolve_version(@model.ReleaseContext, @model.ReleaseSpec) -> Result[String, @model.AppError]
+pub async fn inspect(@model.Options) -> @model.ReleaseContext raise @model.AppError
 
-pub async fn resolve_workspace_bumps(@model.ReleaseContext, @model.ReleaseSpec) -> Result[Array[@model.WorkspaceBump], @model.AppError]
+pub async fn inspect_workspace_members(@model.Options) -> (@model.ReleaseContext, Array[@model.ReleaseContext]) raise @model.AppError
+
+pub fn resolve_version(@model.ReleaseContext, @model.ReleaseSpec) -> String raise @model.AppError
+
+pub async fn resolve_workspace_bumps(@model.ReleaseContext, @model.ReleaseSpec) -> Array[@model.WorkspaceBump] raise @model.AppError
 
 // Errors
 

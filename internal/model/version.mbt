@@ -22,29 +22,34 @@ pub fn ReleaseType::is_prerelease(self : ReleaseType) -> Bool {
 }
 
 ///|
-pub fn parse_release(value : String) -> Result[ReleaseSpec, AppError] {
+pub fn parse_release(value : String) -> ReleaseSpec raise AppError {
   match value {
-    "prompt" => Ok(Prompt)
-    "major" => Ok(Bump(Major))
-    "minor" => Ok(Bump(Minor))
-    "patch" => Ok(Bump(Patch))
-    "premajor" => Ok(Bump(Premajor))
-    "preminor" => Ok(Bump(Preminor))
-    "prepatch" => Ok(Bump(Prepatch))
-    "prerelease" => Ok(Bump(Prerelease))
-    "next" => Ok(Bump(Next))
-    "conventional" => Ok(Bump(Conventional))
+    "prompt" => Prompt
+    "major" => Bump(Major)
+    "minor" => Bump(Minor)
+    "patch" => Bump(Patch)
+    "premajor" => Bump(Premajor)
+    "preminor" => Bump(Preminor)
+    "prepatch" => Bump(Prepatch)
+    "prerelease" => Bump(Prerelease)
+    "next" => Bump(Next)
+    "conventional" => Bump(Conventional)
     exact =>
       match @semver.try_parse(exact) {
-        Ok(version) => Ok(Exact(version.to_string()))
-        Err(_) => Err(InvalidArgument("invalid release or version: \{exact}"))
+        Ok(version) => Exact(version.to_string())
+        Err(_) => raise InvalidArgument("invalid release or version: \{exact}")
       }
   }
 }
 
 ///|
 pub fn is_release_input(value : String) -> Bool {
-  parse_release(value) is Ok(_)
+  try {
+    ignore(parse_release(value))
+    true
+  } catch {
+    _ => false
+  }
 }
 
 ///|
@@ -79,17 +84,17 @@ pub fn resolve_version(
   release : ReleaseSpec,
   preid : String,
   commits : Array[Commit],
-) -> Result[String, AppError] {
+) -> String raise AppError {
   let version = match @semver.try_parse(current) {
     Ok(value) => value
-    Err(_) => return Err(Manifest("invalid current version: \{current}"))
+    Err(_) => raise Manifest("invalid current version: \{current}")
   }
   match release {
-    Prompt => Err(InvalidArgument("interactive release has not been selected"))
+    Prompt => raise InvalidArgument("interactive release has not been selected")
     Exact(value) =>
       match @semver.try_parse(value) {
-        Ok(exact) => Ok(exact.to_string())
-        Err(_) => Err(InvalidArgument("invalid version: \{value}"))
+        Ok(exact) => exact.to_string()
+        Err(_) => raise InvalidArgument("invalid version: \{value}")
       }
     Bump(kind) => {
       let actual = match kind {
@@ -108,12 +113,10 @@ pub fn resolve_version(
         version.inc(actual.to_string(), identifier=preid)
       }
       match next {
-        Some(value) => Ok(value.to_string())
+        Some(value) => value.to_string()
         None =>
-          Err(
-            InvalidArgument(
-              "cannot increment \{current} as \{actual.to_string()}",
-            ),
+          raise InvalidArgument(
+            "cannot increment \{current} as \{actual.to_string()}",
           )
       }
     }

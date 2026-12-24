@@ -15,18 +15,17 @@ fn release_message(plan : @model.ReleasePlan) -> String? {
 }
 
 ///|
-async fn run_app() -> Result[Unit, @model.AppError] {
+async fn run_app() -> Unit raise @model.AppError {
   let parsed = match @cli.parse_args() {
-    Ok(Help(text)) => {
+    Help(text) => {
       write_line(text)
-      return Ok(())
+      return
     }
-    Ok(Version(text)) => {
+    Version(text) => {
       write_line(text)
-      return Ok(())
+      return
     }
-    Ok(Parsed(value)) => value
-    Err(error) => return Err(error)
+    Parsed(value) => value
   }
   if parsed.workspace_init {
     let args = ["work", "init"]
@@ -34,123 +33,67 @@ async fn run_app() -> Result[Unit, @model.AppError] {
       args.push(path)
     }
     let cwd = parsed.raw.cwd.unwrap_or(".")
-    match @process.run_checked("moon", args, cwd) {
-      Ok(_) => return Ok(())
-      Err(error) => return Err(error)
-    }
+    @process.run_checked("moon", args, cwd)
+    return
   }
-  let options = match @config.load(parsed.raw, parsed.config_path) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  let options = if options.workspace && options.workspace_select {
-    let overview = match @workflow.inspect(options) {
-      Ok(value) => value
-      Err(error) => return Err(error)
-    }
-    let member_contexts = []
-    for path in overview.files {
-      let member_options = {
-        ..overview.options,
-        files: [path],
-        files_explicit: true,
-        workspace_bumps: [],
-      }
-      let context = match @workflow.inspect(member_options) {
-        Ok(value) => value
-        Err(error) => return Err(error)
-      }
-      member_contexts.push(context)
-    }
-    let selected = match @cli.prompt_workspace_selection(member_contexts) {
-      Ok(value) => value
-      Err(error) => return Err(error)
-    }
-    let selected_paths = selected.map(fn(bump) { bump.path })
-    {
-      ..overview.options,
-      release: Exact(selected[0].new_version),
-      files: selected_paths,
-      files_explicit: true,
-      workspace_select: false,
-      workspace_bumps: selected,
-    }
+  let options = @config.load(parsed.raw, parsed.config_path)
+  let context = if options.workspace && options.workspace_select {
+    let (overview, member_contexts) = @workflow.inspect_workspace_members(
+      options,
+    )
+    let selected = @cli.prompt_workspace_selection(member_contexts)
+    @workflow.apply_workspace_selection(overview, member_contexts, selected)
   } else {
-    options
+    @workflow.inspect(options)
   }
-  let context = match @workflow.inspect(options) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  if options.print_commits && !options.quiet {
+  if context.options.print_commits && !context.options.quiet {
     @cli.print_commits(context.commits)
   }
-  let release = match options.release {
+  let release = match context.options.release {
     Prompt =>
-      match
-        (if options.workspace {
-          @cli.prompt_workspace_release(context)
-        } else {
-          @cli.prompt_release(context)
-        }) {
-        Ok(value) => value
-        Err(error) => return Err(error)
+      if context.options.workspace {
+        @cli.prompt_workspace_release(context)
+      } else {
+        @cli.prompt_release(context)
       }
     value => value
   }
-  let context = if options.workspace && options.workspace_bumps.length() == 0 {
-    let bumps = match @workflow.resolve_workspace_bumps(context, release) {
-      Ok(value) => value
-      Err(error) => return Err(error)
-    }
+  let context = if context.options.workspace &&
+    context.options.workspace_bumps.length() == 0 {
+    let bumps = @workflow.resolve_workspace_bumps(context, release)
     { ..context, options: { ..context.options, workspace_bumps: bumps, }, }
   } else {
     context
   }
-  let new_version = match @workflow.resolve_version(context, release) {
-    Ok(value) => value
-    Err(error) => return Err(error)
+  let new_version = @workflow.resolve_version(context, release)
+  let plan = @workflow.build_plan(context, new_version)
+  if !@cli.confirm_plan(plan) {
+    raise Aborted
   }
-  let plan = match @workflow.build_plan(context, new_version) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  let confirmed = match @cli.confirm_plan(plan) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  if !confirmed {
-    return Err(Aborted)
-  }
-  match
-    @workflow.execute(plan, emit=event => {
-      @cli.report_progress(event, options.quiet)
-    }) {
-    Ok(_) => {
-      if !options.quiet {
-        match release_message(plan) {
-          Some(message) => write_line(message)
-          None => ()
-        }
-      }
-      Ok(())
+  @workflow.execute(plan, emit=event => {
+    @cli.report_progress(event, context.options.quiet)
+  })
+  if !context.options.quiet {
+    match release_message(plan) {
+      Some(message) => write_line(message)
+      None => ()
     }
-    Err(error) => Err(error)
   }
 }
 
 ///|
 async fn main {
-  let raw_result : Result[Unit, @model.AppError] = run_app() catch {
-    _ if @async.is_being_cancelled() => Err(Aborted)
-    error => raise error
+  let outcome : Result[Unit, @model.AppError] = try {
+    run_app()
+    Ok(())
+  } catch {
+    error => Err(error)
   }
   let result : Result[Unit, @model.AppError] = if @async.is_being_cancelled() {
     Err(Aborted)
   } else {
-    raw_result
+    outcome
   }
-
   match result {
     Ok(_) => ()
     Err(Aborted) => {

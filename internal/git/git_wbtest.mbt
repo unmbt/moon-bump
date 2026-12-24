@@ -24,14 +24,15 @@ test "non-conventional subjects remain descriptions" {
 
 ///|
 async fn must_run(command : String, args : Array[String], cwd : String) -> Unit {
-  guard @process.capture(command, args, cwd) is Ok((0, _, _)) else {
+  let (code, _, _) = @process.capture(command, args, cwd)
+  if code != 0 {
     fail("command failed during test setup: \{command} \{args.join(" ")}")
   }
 }
 
 ///|
-async fn fresh_test_root() -> String {
-  let base = "_build/moon-bump-tests/git-push-tag"
+async fn fresh_test_root(prefix : String) -> String {
+  let base = "_build/moon-bump-tests/\{prefix}"
   for index = 0 {
     let candidate = if index == 0 { base } else { "\{base}-\{index}" }
     if !@fs.exists(candidate) {
@@ -43,8 +44,15 @@ async fn fresh_test_root() -> String {
 
 ///|
 async test "push_tag uses the configured remote and pushes only one tag" {
-  let root = fresh_test_root()
+  let root = fresh_test_root("git-push-tag")
   @fs.mkdir(root, recursive=true)
+  defer @async.protect_from_cancel(() => {
+    if (@fs.exists(root) catch { _ => false }) {
+      @fs.remove(root, recursive=true) catch {
+        _ => ()
+      }
+    }
+  })
   must_run("git", ["init", "--bare", "remote.git"], root)
   must_run("git", ["init", "repo"], root)
   let repo = root + "/repo"
@@ -57,30 +65,59 @@ async test "push_tag uses the configured remote and pushes only one tag" {
   )
   must_run("git", ["add", "README.md"], repo)
   must_run("git", ["commit", "-m", "initial"], repo)
-  guard resolve_push_remote(repo) is Ok(default_remote) else {
-    fail("expected default remote")
-  }
-  assert_eq(default_remote, "origin")
+  assert_eq(resolve_push_remote(repo), "origin")
   must_run("git", ["remote", "add", "release", "../remote.git"], repo)
   must_run("git", ["push", "-u", "release", "HEAD"], repo)
-  guard resolve_push_remote(repo) is Ok(upstream_remote) else {
-    fail("expected upstream remote")
-  }
-  assert_eq(upstream_remote, "release")
+  assert_eq(resolve_push_remote(repo), "release")
   must_run("git", ["remote", "add", "preferred", "../remote.git"], repo)
   must_run("git", ["config", "remote.pushDefault", "preferred"], repo)
-  guard resolve_push_remote(repo) is Ok(preferred_remote) else {
-    fail("expected pushDefault remote")
-  }
-  assert_eq(preferred_remote, "preferred")
+  assert_eq(resolve_push_remote(repo), "preferred")
   must_run("git", ["config", "--unset", "remote.pushDefault"], repo)
   must_run("git", ["tag", "-a", "v1.0.0", "-m", "unrelated"], repo)
   must_run("git", ["tag", "-a", "v1.0.1", "-m", "release"], repo)
-  guard push_tag("v1.0.1", repo) is Ok(_) else { fail("expected tag push") }
-  guard @process.capture("git", ["ls-remote", "--tags", "../remote.git"], repo)
-    is Ok((0, tags, _)) else {
-    fail("expected remote tags")
-  }
+  push_tag("v1.0.1", repo)
+  let (code, tags, _) = @process.capture(
+    "git",
+    ["ls-remote", "--tags", "../remote.git"],
+    repo,
+  )
+  assert_eq(code, 0)
   assert_true(tags.find("refs/tags/v1.0.1") is Some(_))
   assert_true(tags.find("refs/tags/v1.0.0") is None)
+}
+
+///|
+async test "commit supports empty release commits for as-is releases" {
+  let root = fresh_test_root("git-empty-commit")
+  @fs.mkdir(root, recursive=true)
+  defer @async.protect_from_cancel(() => {
+    if (@fs.exists(root) catch { _ => false }) {
+      @fs.remove(root, recursive=true) catch {
+        _ => ()
+      }
+    }
+  })
+  must_run("git", ["init", "repo"], root)
+  let repo = root + "/repo"
+  must_run("git", ["config", "user.name", "Moon Bump Test"], repo)
+  must_run("git", ["config", "user.email", "moon-bump@example.invalid"], repo)
+  @fs.write_text(
+    repo + "/moon.mod",
+    "name = \"test/repo\"\nversion = \"0.1.0\"\n",
+    create_mode=CreateOrTruncate,
+  )
+  must_run("git", ["add", "moon.mod"], repo)
+  must_run("git", ["commit", "-m", "initial"], repo)
+  commit(
+    { message: "release: v0.1.0", all: false, no_verify: false, },
+    repo,
+    false,
+  )
+  let (code, count, _) = @process.capture(
+    "git",
+    ["rev-list", "--count", "HEAD"],
+    repo,
+  )
+  assert_eq(code, 0)
+  assert_eq(count.trim(), "2")
 }

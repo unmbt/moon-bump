@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/moon-bump/internal/cli"
 
 import {
@@ -9,21 +9,21 @@ import {
 }
 
 // Values
-pub async fn confirm_plan(@model.ReleasePlan, session? : @prompts.Session) -> Result[Bool, @model.AppError]
+pub async fn confirm_plan(@model.ReleasePlan, session? : @prompts.Session) -> Bool raise @model.AppError
 
-pub fn parse_args() -> Result[CliParseOutcome, @model.AppError]
+pub fn parse_args() -> CliParseOutcome raise @model.AppError
 
-pub fn parse_argv(Array[String]) -> Result[CliParseOutcome, @model.AppError]
+pub fn parse_argv(Array[String]) -> CliParseOutcome raise @model.AppError
 
-pub async fn print_commits(Array[@model.Commit], styler? : @ansi.Styler) -> Unit
+pub async fn print_commits(Array[@model.Commit], styler? : @ansi.Styler) -> Unit noraise
 
-pub async fn prompt_release(@model.ReleaseContext, session? : @prompts.Session) -> Result[@model.ReleaseSpec, @model.AppError]
+pub async fn prompt_release(@model.ReleaseContext, session? : @prompts.Session) -> @model.ReleaseSpec raise @model.AppError
 
-pub async fn prompt_workspace_release(@model.ReleaseContext, session? : @prompts.Session) -> Result[@model.ReleaseSpec, @model.AppError]
+pub async fn prompt_workspace_release(@model.ReleaseContext, session? : @prompts.Session) -> @model.ReleaseSpec raise @model.AppError
 
-pub async fn prompt_workspace_selection(Array[@model.ReleaseContext], session? : @prompts.Session) -> Result[Array[@model.WorkspaceBump], @model.AppError]
+pub async fn prompt_workspace_selection(Array[@model.ReleaseContext], session? : @prompts.Session) -> Array[@model.WorkspaceBump] raise @model.AppError
 
-pub async fn report_progress(@model.ProgressEvent, Bool) -> Unit
+pub async fn report_progress(@model.ProgressEvent, Bool) -> Unit noraise
 
 // Errors
 

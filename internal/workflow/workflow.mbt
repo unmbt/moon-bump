@@ -1,51 +1,55 @@
 ///|
-fn is_manifest(path : String) -> Bool {
-  let normalized = path.replace_all(old="\\", new="/")
-  normalized == "moon.mod" || normalized.has_suffix("/moon.mod")
+async fn resolve_inspection_options(
+  requested_options : @model.Options,
+) -> @model.Options raise @model.AppError {
+  if requested_options.workspace {
+    match @manifest.find_workspace_root(requested_options.cwd) {
+      Some(root) => { ..requested_options, cwd: root, }
+      None =>
+        raise Manifest("moon.work not found from `\{requested_options.cwd}`")
+    }
+  } else {
+    requested_options
+  }
+}
+
+///|
+async fn check_working_tree(
+  options : @model.Options,
+) -> Unit raise @model.AppError {
+  if !options.all && !options.no_git_check {
+    if !@git.check_clean(options.cwd) {
+      raise Git("working tree is not clean")
+    }
+  }
+}
+
+///|
+async fn load_commits_if_needed(
+  options : @model.Options,
+) -> Array[@model.Commit] raise @model.AppError {
+  if options.print_commits || @model.needs_commits(options.release) {
+    @git.get_commits(options.cwd)
+  } else {
+    []
+  }
 }
 
 ///|
 pub async fn inspect(
   requested_options : @model.Options,
-) -> Result[@model.ReleaseContext, @model.AppError] {
-  let options = if requested_options.workspace {
-    match @manifest.find_workspace_root(requested_options.cwd) {
-      Ok(Some(root)) => { ..requested_options, cwd: root, }
-      Ok(None) =>
-        return Err(
-          Manifest("moon.work not found from `\{requested_options.cwd}`"),
-        )
-      Err(error) => return Err(error)
-    }
-  } else {
-    requested_options
-  }
-  if !options.all && !options.no_git_check {
-    let clean = match @git.check_clean(options.cwd) {
-      Ok(value) => value
-      Err(error) => return Err(error)
-    }
-    if !clean {
-      return Err(Git("working tree is not clean"))
-    }
-  }
-  let files = match @manifest.discover_files(options) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
+) -> @model.ReleaseContext raise @model.AppError {
+  let options = resolve_inspection_options(requested_options)
+  check_working_tree(options)
+  let files = @manifest.discover_files(options)
   let mut inspected : (String, @model.LifecycleScripts)? = None
   for path in files {
-    if !is_manifest(path) {
+    if !@model.is_manifest_path(path) {
       continue
     }
-    let value = match @manifest.inspect_manifest(options.cwd, path) {
-      Ok(value) => value
-      Err(error) => return Err(error)
-    }
-    let (version, scripts) = value
-    match inspected {
-      None => inspected = Some((version, scripts))
-      Some(_) => ()
+    let value = @manifest.inspect_manifest(options.cwd, path)
+    if inspected is None {
+      inspected = Some(value)
     }
   }
   let current_version = match options.current_version {
@@ -54,10 +58,8 @@ pub async fn inspect(
       match inspected {
         Some((version, _)) => version
         None =>
-          return Err(
-            Manifest(
-              "no moon.mod was selected and --current-version was not provided",
-            ),
+          raise Manifest(
+            "no moon.mod was selected and --current-version was not provided",
           )
       }
   }
@@ -69,23 +71,117 @@ pub async fn inspect(
       None => @model.LifecycleScripts::empty()
     }
   }
-  let commits = if options.print_commits ||
-    @model.needs_commits(options.release) {
-    match @git.get_commits(options.cwd) {
-      Ok(value) => value
-      Err(error) => return Err(error)
+  let commits = load_commits_if_needed(options)
+  { options, files, current_version, commits, scripts, }
+}
+
+///|
+/// Inspect a workspace once and build a `ReleaseContext` for every member
+/// sharing the same workspace root, Git cleanliness check, and commit history.
+pub async fn inspect_workspace_members(
+  requested_options : @model.Options,
+) -> (@model.ReleaseContext, Array[@model.ReleaseContext]) raise @model.AppError {
+  let options = resolve_inspection_options(requested_options)
+  check_working_tree(options)
+  let files = @manifest.discover_files(options)
+  let commits = load_commits_if_needed(options)
+  let member_contexts : Array[@model.ReleaseContext] = []
+  let mut first_inspected : (String, @model.LifecycleScripts)? = None
+  for path in files {
+    if !@model.is_manifest_path(path) {
+      continue
     }
-  } else {
-    []
+    let (version, raw_scripts) = @manifest.inspect_manifest(options.cwd, path)
+    let scripts = if options.ignore_scripts {
+      @model.LifecycleScripts::empty()
+    } else {
+      raw_scripts
+    }
+    if first_inspected is None {
+      first_inspected = Some((version, scripts))
+    }
+    let member_options : @model.Options = {
+      ..options,
+      files: [path],
+      files_explicit: true,
+      workspace_bumps: [],
+    }
+    member_contexts.push({
+      options: member_options,
+      files: [path],
+      current_version: options.current_version.unwrap_or(version),
+      commits,
+      scripts,
+    })
   }
-  Ok({ options, files, current_version, commits, scripts, })
+  let (current_version, scripts) = match first_inspected {
+    Some((version, scripts)) =>
+      (options.current_version.unwrap_or(version), scripts)
+    None =>
+      match options.current_version {
+        Some(version) => (version, @model.LifecycleScripts::empty())
+        None =>
+          raise Manifest(
+            "no moon.mod was selected and --current-version was not provided",
+          )
+      }
+  }
+  let overview : @model.ReleaseContext = {
+    options,
+    files,
+    current_version,
+    commits,
+    scripts,
+  }
+  (overview, member_contexts)
+}
+
+///|
+/// Build the selected workspace `ReleaseContext` from previously inspected
+/// member contexts without re-running Git or manifest discovery.
+pub fn apply_workspace_selection(
+  overview : @model.ReleaseContext,
+  member_contexts : Array[@model.ReleaseContext],
+  selected : Array[@model.WorkspaceBump],
+) -> @model.ReleaseContext raise @model.AppError {
+  if selected.length() == 0 {
+    raise Manifest("workspace has no selectable manifests")
+  }
+  let selected_paths = selected.map(fn(bump) { bump.path })
+  let first_path = selected[0].path
+  let mut first_context : @model.ReleaseContext? = None
+  for ctx in member_contexts {
+    if ctx.files is [path, ..] && path == first_path {
+      first_context = Some(ctx)
+      break
+    }
+  }
+  let (current_version, scripts) = match first_context {
+    Some(ctx) => (ctx.current_version, ctx.scripts)
+    None => (selected[0].current_version, overview.scripts)
+  }
+  let options : @model.Options = {
+    ..overview.options,
+    release: Exact(selected[0].new_version),
+    files: selected_paths,
+    files_explicit: true,
+    workspace_select: false,
+    workspace_bumps: selected,
+  }
+  {
+    options,
+    files: selected_paths,
+    current_version,
+    commits: overview.commits,
+    scripts,
+  }
 }
 
 ///|
 pub fn resolve_version(
   context : @model.ReleaseContext,
   release : @model.ReleaseSpec,
-) -> Result[String, @model.AppError] {
+) -> String raise @model.AppError {
   @model.resolve_version(
     context.current_version,
     release,
@@ -98,47 +194,25 @@ pub fn resolve_version(
 pub async fn resolve_workspace_bumps(
   context : @model.ReleaseContext,
   release : @model.ReleaseSpec,
-) -> Result[Array[@model.WorkspaceBump], @model.AppError] {
+) -> Array[@model.WorkspaceBump] raise @model.AppError {
   let bumps : Array[@model.WorkspaceBump] = []
   for path in context.files {
-    if !is_manifest(path) {
+    if !@model.is_manifest_path(path) {
       continue
     }
-    let (current, _) = match
-      @manifest.inspect_manifest(context.options.cwd, path) {
-      Ok(value) => value
-      Err(error) => return Err(error)
-    }
-    let next = match
-      @model.resolve_version(
-        current,
-        release,
-        context.options.preid,
-        context.commits,
-      ) {
-      Ok(value) => value
-      Err(error) => return Err(error)
-    }
+    let (current, _) = @manifest.inspect_manifest(context.options.cwd, path)
+    let next = @model.resolve_version(
+      current,
+      release,
+      context.options.preid,
+      context.commits,
+    )
     bumps.push({ path, current_version: current, release, new_version: next, })
   }
   if bumps.length() == 0 {
-    Err(Manifest("workspace has no selectable manifests"))
-  } else {
-    Ok(bumps)
+    raise Manifest("workspace has no selectable manifests")
   }
-}
-
-///|
-fn workspace_bump_for_path(
-  path : String,
-  bumps : Array[@model.WorkspaceBump],
-) -> @model.WorkspaceBump? {
-  for bump in bumps {
-    if bump.path == path {
-      return Some(bump)
-    }
-  }
-  None
+  bumps
 }
 
 ///|
@@ -170,12 +244,12 @@ fn workspace_commit_message(template : String) -> String {
 pub async fn build_plan(
   context : @model.ReleaseContext,
   new_version : String,
-) -> Result[@model.ReleasePlan, @model.AppError] {
+) -> @model.ReleasePlan raise @model.AppError {
   let edits = []
   let skipped_files = []
   for path in context.files {
     let (current_version_for_path, new_version_for_path) = match
-      workspace_bump_for_path(path, context.options.workspace_bumps) {
+      @model.find_workspace_bump(context.options.workspace_bumps, path) {
       Some(bump) => (bump.current_version, bump.new_version)
       None => (context.current_version, new_version)
     }
@@ -186,9 +260,8 @@ pub async fn build_plan(
         current_version_for_path,
         new_version_for_path,
       ) {
-      Ok(Some(edit)) => edits.push(edit)
-      Ok(None) => skipped_files.push(path)
-      Err(error) => return Err(error)
+      Some(edit) => edits.push(edit)
+      None => skipped_files.push(path)
     }
   }
   let plan_version = workspace_plan_version(
@@ -210,7 +283,7 @@ pub async fn build_plan(
       @model.format_version_string(options.name, plan_version)
     })
   }
-  Ok({
+  {
     options: context.options,
     current_version: context.current_version,
     new_version: plan_version,
@@ -219,7 +292,7 @@ pub async fn build_plan(
     commit_message,
     tag_name,
     scripts: context.scripts,
-  })
+  }
 }
 
 ///|
@@ -247,20 +320,17 @@ async fn run_script(
   name : String,
   script : String?,
   cwd : String,
-  emit : async (@model.ProgressEvent) -> Unit,
+  emit : async (@model.ProgressEvent) -> Unit noraise,
   completed : Array[String],
-) -> Result[Unit, @model.AppError] {
+) -> Unit raise @model.AppError {
   match script {
-    None => Ok(())
+    None => ()
     Some(command) => {
       emit(ScriptStarted(name, command))
-      match @process.run_shell_checked(command, cwd) {
-        Ok(_) => {
-          completed.push(name)
-          Ok(())
-        }
-        Err(error) => Err(partial_failure(name, error, completed))
+      @process.run_shell_checked(command, cwd) catch {
+        error => raise partial_failure(name, error, completed)
       }
+      completed.push(name)
     }
   }
 }
@@ -268,31 +338,25 @@ async fn run_script(
 ///|
 pub async fn execute(
   plan : @model.ReleasePlan,
-  emit~ : async (@model.ProgressEvent) -> Unit = _ => (),
-) -> Result[Unit, @model.AppError] {
+  emit~ : async (@model.ProgressEvent) -> Unit noraise = _ => (),
+) -> Unit raise @model.AppError {
   if plan.is_noop() {
-    return Ok(())
+    return
   }
   let completed = []
-  match
-    run_script(
-      "preversion",
-      plan.scripts.preversion,
-      plan.options.cwd,
-      emit,
-      completed,
-    ) {
-    Ok(_) => ()
-    Err(error) => return Err(error)
-  }
+  run_script(
+    "preversion",
+    plan.scripts.preversion,
+    plan.options.cwd,
+    emit,
+    completed,
+  )
   for edit in plan.edits {
-    match @manifest.write_edit(plan.options.cwd, edit) {
-      Ok(_) => {
-        completed.push("updated \{edit.path}")
-        emit(FileUpdated(edit.path))
-      }
-      Err(error) => return Err(partial_failure("file update", error, completed))
+    @manifest.write_edit(plan.options.cwd, edit) catch {
+      error => raise partial_failure("file update", error, completed)
     }
+    completed.push("updated \{edit.path}")
+    emit(FileUpdated(edit.path))
   }
   for path in plan.skipped_files {
     emit(FileSkipped(path))
@@ -308,37 +372,23 @@ pub async fn execute(
     } else {
       "moon update"
     }
-    match @process.run_checked("moon", command_args, plan.options.cwd) {
-      Ok(_) => {
-        completed.push(command_name)
-        emit(DependenciesUpdated)
-      }
-      Err(error) => return Err(partial_failure(command_name, error, completed))
+    @process.run_checked("moon", command_args, plan.options.cwd) catch {
+      error => raise partial_failure(command_name, error, completed)
     }
+    completed.push(command_name)
+    emit(DependenciesUpdated)
   }
   match plan.options.execute {
-    Some(command) =>
-      match @process.run_shell_checked(command, plan.options.cwd) {
-        Ok(_) => {
-          completed.push("execute hook")
-          emit(HookExecuted(command))
-        }
-        Err(error) =>
-          return Err(partial_failure("execute hook", error, completed))
+    Some(command) => {
+      @process.run_shell_checked(command, plan.options.cwd) catch {
+        error => raise partial_failure("execute hook", error, completed)
       }
+      completed.push("execute hook")
+      emit(HookExecuted(command))
+    }
     None => ()
   }
-  match
-    run_script(
-      "version",
-      plan.scripts.version,
-      plan.options.cwd,
-      emit,
-      completed,
-    ) {
-    Ok(_) => ()
-    Err(error) => return Err(error)
-  }
+  run_script("version", plan.scripts.version, plan.options.cwd, emit, completed)
   match (plan.options.commit, plan.commit_message) {
     (Some(commit_options), Some(message)) => {
       let files = if commit_options.all || plan.options.workspace {
@@ -346,61 +396,56 @@ pub async fn execute(
       } else {
         plan.edits.map(fn(edit) { edit.path })
       }
-      match @git.add(files, plan.options.cwd) {
-        Ok(_) => completed.push("git add")
-        Err(error) => return Err(partial_failure("git add", error, completed))
+      if files.length() > 0 {
+        @git.add(files, plan.options.cwd) catch {
+          error => raise partial_failure("git add", error, completed)
+        }
+        completed.push("git add")
       }
       let resolved_options = { ..commit_options, message, }
-      match @git.commit(resolved_options, plan.options.cwd, plan.options.sign) {
-        Ok(_) => {
-          completed.push("git commit")
-          emit(GitCommitted)
-        }
-        Err(error) =>
-          return Err(partial_failure("git commit", error, completed))
+      @git.commit(resolved_options, plan.options.cwd, plan.options.sign) catch {
+        error => raise partial_failure("git commit", error, completed)
       }
+      completed.push("git commit")
+      emit(GitCommitted)
     }
     _ => ()
   }
   match (plan.options.tag, plan.tag_name) {
     (Some(_), Some(name)) => {
       let resolved_options : @model.TagOptions = { name, }
-      match @git.tag(resolved_options, plan.options.cwd, plan.options.sign) {
-        Ok(_) => {
-          completed.push("git tag")
-          emit(GitTagged)
-        }
-        Err(error) => return Err(partial_failure("git tag", error, completed))
+      @git.tag(resolved_options, plan.options.cwd, plan.options.sign) catch {
+        error => raise partial_failure("git tag", error, completed)
       }
+      completed.push("git tag")
+      emit(GitTagged)
     }
     _ => ()
   }
-  match
-    run_script(
-      "postversion",
-      plan.scripts.postversion,
-      plan.options.cwd,
-      emit,
-      completed,
-    ) {
-    Ok(_) => ()
-    Err(error) => return Err(error)
-  }
-  if plan.options.push {
-    match @git.push_commit(plan.options.cwd) {
-      Ok(_) => completed.push("git push")
-      Err(error) => return Err(partial_failure("git push", error, completed))
+  run_script(
+    "postversion",
+    plan.scripts.postversion,
+    plan.options.cwd,
+    emit,
+    completed,
+  )
+  if plan.options.push &&
+    (plan.commit_message is Some(_) || plan.tag_name is Some(_)) {
+    if plan.commit_message is Some(_) {
+      @git.push_commit(plan.options.cwd) catch {
+        error => raise partial_failure("git push", error, completed)
+      }
+      completed.push("git push")
     }
     match plan.tag_name {
-      Some(name) =>
-        match @git.push_tag(name, plan.options.cwd) {
-          Ok(_) => completed.push("git push tag")
-          Err(error) =>
-            return Err(partial_failure("git push tag", error, completed))
+      Some(name) => {
+        @git.push_tag(name, plan.options.cwd) catch {
+          error => raise partial_failure("git push tag", error, completed)
         }
+        completed.push("git push tag")
+      }
       None => ()
     }
     emit(GitPushed)
   }
-  Ok(())
 }

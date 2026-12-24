@@ -60,14 +60,13 @@ moon-bump/
 │       ├── main_wbtest.mbt   # main 内部白盒测试
 │       └── moon.pkg          # 包配置
 ├── internal/                 # 内部包（不对外导出）
-│   ├── model/                # 数据模型与版本计算
+│   ├── model/                # 数据模型、路径工具与版本计算
 │   ├── cli/                  # CLI 参数解析与 TUI 交互界面
 │   ├── config/               # 配置加载与合并
 │   ├── workflow/             # 核心流程编排
-│   ├── manifest/             # moon.mod 清单操作
+│   ├── manifest/             # moon.mod / moon.work 清单操作
 │   ├── git/                  # Git 操作封装
-│   ├── process/              # 子进程管理
-│   └── platform/             # 平台抽象（C FFI）
+│   └── process/              # 子进程管理
 ├── bumpp/                    # 原始 bumpp 参考文档（SDD）
 ├── scripts/                  # 安装脚本
 │   ├── install.sh            # Linux/macOS 安装
@@ -131,7 +130,7 @@ flowchart TD
 
 仅在推送 `refs/tags/v*` 时运行：
 1. 下载三平台的构建 Artifact
-2. 使用 `softprops/action-gh-release@v2` 创建 GitHub Release
+2. 使用 `softprops/action-gh-release@v3` 创建 GitHub Release
 3. 自动生成 Release Notes
 4. 上传三平台原生二进制文件
 
@@ -233,9 +232,9 @@ dev_build(
 )
 ```
 
-这会生成 `generated_version.mbt`，其中包含 `moon.mod` 的完整文本内容作为字符串常量 `moon_mod`。
+这会生成 `generated_version.mbt`，其中包含字符串常量 `const VERSION = "<version>"`。
 
-**用途**：在运行时从嵌入的 `moon.mod` 文本中提取 `version` 字段值，用于 `--version` 的输出。这样无需在编译时硬编码版本号。
+**用途**：在编译期从 `moon.mod` 提取版本号供 `--version` 输出，无需在源码中硬编码版本号。
 
 ---
 

@@ -28,7 +28,7 @@ description = "An elegant, interactive version bumping and release tool for Moon
 import {
   "unmbt/moon-manifest@0.5.0",
   "unmbt/cac@0.1.1",
-  "unmbt/clack@0.1.2",
+  "unmbt/clack@0.4.1",
   "mizchi/semver@0.1.2",
 }
 

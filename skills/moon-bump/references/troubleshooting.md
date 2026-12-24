@@ -76,4 +76,4 @@ Common `git push` causes:
 
 ## 11. Garbled characters on Windows
 
-- moon-bump switches the console to UTF-8 (code page 65001) while running and restores it on exit. If output from scripts is still garbled, run in Windows Terminal / PowerShell 7, or pass `--quiet`.
+- moon-bump uses UTF-8 console APIs via `unmbt/clack` and `moonbitlang/core/async/stdio` and enables VT processing on stdout. If output from child scripts is still garbled, run in Windows Terminal / PowerShell 7, or pass `--quiet`.

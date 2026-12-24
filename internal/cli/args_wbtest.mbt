@@ -1,29 +1,31 @@
 ///|
 test "CLI help and bare version outcomes work cleanly" {
-  guard parse_argv(["--help"]) is Ok(Help(help_text)) else {
+  guard parse_argv(["--help"]) is Help(help_text) else {
     fail("expected help output")
   }
   assert_true(help_text.contains("moon-bump"))
   assert_true(help_text.contains("work"))
 
-  guard parse_argv(["work", "--help"]) is Ok(Help(work_help)) else {
+  guard parse_argv(["work", "--help"]) is Help(work_help) else {
     fail("expected work help output")
   }
   assert_true(work_help.contains("work"))
   assert_true(work_help.contains("--select"))
 
-  assert_eq(parse_argv(["-V"]), Ok(Version(VERSION)))
-  assert_eq(parse_argv(["--version"]), Ok(Version(VERSION)))
+  assert_eq(parse_argv(["-V"]), Version(VERSION))
+  assert_eq(parse_argv(["--version"]), Version(VERSION))
 }
 
 ///|
 test "CLI maps reliability flags and positional release" {
-  let parsed = parse_argv([
-    "patch", "README.md", "--sign", "--no-push", "--update", "--all", "--no-git-check",
-    "--yes", "--no-verify", "--ignore-scripts", "--recursive", "--quiet", "--no-print-commits",
-    "--current-version", "1.2.3", "--cwd", "project", "--commit", "ship %s", "--no-tag",
-  ])
-  guard parsed is Ok(Parsed(value)) else { fail("expected parsed arguments") }
+  guard parse_argv([
+      "patch", "README.md", "--sign", "--no-push", "--update", "--all", "--no-git-check",
+      "--yes", "--no-verify", "--ignore-scripts", "--recursive", "--quiet", "--no-print-commits",
+      "--current-version", "1.2.3", "--cwd", "project", "--commit", "ship %s", "--no-tag",
+    ])
+    is Parsed(value) else {
+    fail("expected parsed arguments")
+  }
   let raw = value.raw
   assert_eq(raw.release, Some("patch"))
   assert_eq(raw.files, Some(["README.md"]))
@@ -41,7 +43,7 @@ test "CLI maps reliability flags and positional release" {
 
 ///|
 test "CLI leaves unspecified flags as None for config merging" {
-  guard parse_argv([]) is Ok(Parsed(parsed)) else {
+  guard parse_argv([]) is Parsed(parsed) else {
     fail("expected empty parsed args")
   }
   let raw = parsed.raw
@@ -56,14 +58,19 @@ test "CLI leaves unspecified flags as None for config merging" {
 
 ///|
 test "CLI requires values for commit and tag" {
-  assert_true(parse_argv(["patch", "--commit"]) is Err(_))
-  assert_true(parse_argv(["patch", "--tag"]) is Err(_))
-  assert_true(parse_argv(["--unknown-flag"]) is Err(_))
+  for argv in [["patch", "--commit"], ["patch", "--tag"], ["--unknown-flag"]] {
+    try parse_argv(argv) catch {
+      InvalidArgument(_) => ()
+      other => fail("expected InvalidArgument, got \{Repr(other)}")
+    } noraise {
+      _ => fail("expected parse_argv to fail")
+    }
+  }
 }
 
 ///|
 test "CLI maps work releases to workspace mode" {
-  guard parse_argv(["work", "minor", "--yes"]) is Ok(Parsed(parsed)) else {
+  guard parse_argv(["work", "minor", "--yes"]) is Parsed(parsed) else {
     fail("expected workspace arguments")
   }
   assert_eq(parsed.raw.release, Some("minor"))
@@ -73,7 +80,7 @@ test "CLI maps work releases to workspace mode" {
 
 ///|
 test "CLI opens the workspace release prompt without a release argument" {
-  guard parse_argv(["work"]) is Ok(Parsed(parsed)) else {
+  guard parse_argv(["work"]) is Parsed(parsed) else {
     fail("expected workspace prompt arguments")
   }
   assert_eq(parsed.raw.release, None)
@@ -83,7 +90,7 @@ test "CLI opens the workspace release prompt without a release argument" {
 ///|
 test "CLI maps workspace member selection" {
   guard parse_argv(["work", "patch", "packages/a", "--select"])
-    is Ok(Parsed(parsed)) else {
+    is Parsed(parsed) else {
     fail("expected workspace selection arguments")
   }
   assert_eq(parsed.raw.files, Some(["packages/a"]))
@@ -93,7 +100,7 @@ test "CLI maps workspace member selection" {
 ///|
 test "CLI workspace selection without a member has no explicit files" {
   guard parse_argv(["work", "--select", "--cwd", "workspace", "--yes"])
-    is Ok(Parsed(parsed)) else {
+    is Parsed(parsed) else {
     fail("expected workspace selector arguments")
   }
   assert_eq(parsed.raw.files, None)
@@ -102,7 +109,7 @@ test "CLI workspace selection without a member has no explicit files" {
 ///|
 test "CLI preserves work init paths for Moon delegation" {
   guard parse_argv(["work", "init", "packages/a", "packages/b"])
-    is Ok(Parsed(parsed)) else {
+    is Parsed(parsed) else {
     fail("expected workspace init arguments")
   }
   assert_true(parsed.workspace_init)

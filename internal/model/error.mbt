@@ -1,6 +1,6 @@
 ///|
 #derive(Debug, Eq)
-pub(all) enum AppError {
+pub(all) suberror AppError {
   InvalidArgument(String)
   Config(String)
   Manifest(String)

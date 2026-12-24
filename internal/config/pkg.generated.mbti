@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "unmbt/moon-bump/internal/config"
 
 import {
@@ -6,9 +6,9 @@ import {
 }
 
 // Values
-pub async fn load(@model.RawOptions, String?) -> Result[@model.Options, @model.AppError]
+pub async fn load(@model.RawOptions, String?) -> @model.Options raise @model.AppError
 
-pub fn normalize(@model.RawOptions) -> Result[@model.Options, @model.AppError]
+pub fn normalize(@model.RawOptions) -> @model.Options raise @model.AppError
 
 // Errors
 

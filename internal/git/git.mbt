@@ -9,16 +9,16 @@ fn git_error(operation : String, stderr : String) -> @model.AppError {
 }
 
 ///|
-pub async fn check_clean(cwd : String) -> Result[Bool, @model.AppError] {
-  let captured = match @process.capture("git", ["status", "--porcelain"], cwd) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  let (exit_code, stdout, stderr) = captured
+pub async fn check_clean(cwd : String) -> Bool raise @model.AppError {
+  let (exit_code, stdout, stderr) = @process.capture(
+    "git",
+    ["status", "--porcelain"],
+    cwd,
+  )
   if exit_code != 0 {
-    return Err(git_error("failed to inspect working tree", stderr))
+    raise git_error("failed to inspect working tree", stderr)
   }
-  Ok(stdout.trim().to_owned() == "")
+  stdout.trim().to_owned() == ""
 }
 
 ///|
@@ -104,34 +104,29 @@ fn parse_log(output : String) -> Array[@model.Commit] {
 ///|
 pub async fn get_commits(
   cwd : String,
-) -> Result[Array[@model.Commit], @model.AppError] {
-  let described = match
-    @process.capture("git", ["describe", "--tags", "--abbrev=0"], cwd) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  let (tag_exit, tag_stdout, _) = described
+) -> Array[@model.Commit] raise @model.AppError {
+  let (tag_exit, tag_stdout, _) = @process.capture(
+    "git",
+    ["describe", "--tags", "--abbrev=0"],
+    cwd,
+  )
   let args = ["log"]
   if tag_exit == 0 && tag_stdout.trim().to_owned() != "" {
     args.push("\{tag_stdout.trim()}..HEAD")
   }
   args.push("--format=%H%x1f%s%x1f%b%x1e")
-  let captured = match @process.capture("git", args, cwd) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  let (exit_code, stdout, stderr) = captured
+  let (exit_code, stdout, stderr) = @process.capture("git", args, cwd)
   if exit_code != 0 {
-    return Err(git_error("failed to read commits", stderr))
+    raise git_error("failed to read commits", stderr)
   }
-  Ok(parse_log(stdout))
+  parse_log(stdout)
 }
 
 ///|
 pub async fn add(
   files : Array[String],
   cwd : String,
-) -> Result[Unit, @model.AppError] {
+) -> Unit raise @model.AppError {
   let args = ["add", "--"]
   for file in files {
     args.push(file)
@@ -144,8 +139,8 @@ pub async fn commit(
   options : @model.CommitOptions,
   cwd : String,
   sign : Bool,
-) -> Result[Unit, @model.AppError] {
-  let args = ["commit", "-m", options.message]
+) -> Unit raise @model.AppError {
+  let args = ["commit", "--allow-empty", "-m", options.message]
   if options.no_verify {
     args.push("--no-verify")
   }
@@ -160,7 +155,7 @@ pub async fn tag(
   options : @model.TagOptions,
   cwd : String,
   sign : Bool,
-) -> Result[Unit, @model.AppError] {
+) -> Unit raise @model.AppError {
   let args = ["tag"]
   args.push(if sign { "-s" } else { "-a" })
   args.push(options.name)
@@ -170,50 +165,41 @@ pub async fn tag(
 }
 
 ///|
-pub async fn push_commit(cwd : String) -> Result[Unit, @model.AppError] {
+pub async fn push_commit(cwd : String) -> Unit raise @model.AppError {
   @process.run_checked("git", ["push"], cwd)
 }
 
 ///|
-async fn resolve_push_remote(cwd : String) -> Result[String, @model.AppError] {
-  let configured = match
-    @process.capture("git", ["config", "--get", "remote.pushDefault"], cwd) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  let (configured_exit, configured_stdout, _) = configured
+async fn resolve_push_remote(cwd : String) -> String raise @model.AppError {
+  let (configured_exit, configured_stdout, _) = @process.capture(
+    "git",
+    ["config", "--get", "remote.pushDefault"],
+    cwd,
+  )
   let push_default = configured_stdout.trim().to_owned()
   if configured_exit == 0 && push_default != "" {
-    return Ok(push_default)
+    return push_default
   }
-  let upstream = match
-    @process.capture(
-      "git",
-      ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
-      cwd,
-    ) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
-  let (upstream_exit, upstream_stdout, _) = upstream
+  let (upstream_exit, upstream_stdout, _) = @process.capture(
+    "git",
+    ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
+    cwd,
+  )
   if upstream_exit == 0 {
     let upstream_name = upstream_stdout.trim().to_owned()
     if upstream_name.find("/") is Some(separator) && separator > 0 {
-      return Ok(upstream_name[:separator].to_owned())
+      return upstream_name[:separator].to_owned()
     }
   }
-  Ok("origin")
+  "origin"
 }
 
 ///|
 pub async fn push_tag(
   tag_name : String,
   cwd : String,
-) -> Result[Unit, @model.AppError] {
-  let remote = match resolve_push_remote(cwd) {
-    Ok(value) => value
-    Err(error) => return Err(error)
-  }
+) -> Unit raise @model.AppError {
+  let remote = resolve_push_remote(cwd)
   let reference = "refs/tags/\{tag_name}"
   @process.run_checked(
     "git",

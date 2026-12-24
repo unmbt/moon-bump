@@ -1,10 +1,14 @@
 ///|
 async test "checked shell commands propagate nonzero exit codes" {
-  let result = run_shell_checked("exit 7", ".")
-  assert_true(result is Err(CommandFailed(_, 7)))
+  try run_shell_checked("exit 7", ".") catch {
+    CommandFailed(_, 7) => ()
+    other => fail("expected CommandFailed(7), got \{Repr(other)}")
+  } noraise {
+    _ => fail("expected run_shell_checked to fail")
+  }
 }
 
 ///|
 async test "checked shell commands support the host platform" {
-  assert_eq(run_shell_checked("exit 0", "."), Ok(()))
+  run_shell_checked("exit 0", ".")
 }

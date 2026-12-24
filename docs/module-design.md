@@ -6,22 +6,22 @@
 
 ## internal/model — 数据模型与版本计算
 
-**文件**：`error.mbt`、`types.mbt`、`version.mbt`  
+**文件**：`error.mbt`、`types.mbt`、`version.mbt`、`path.mbt`  
 **依赖**：`mizchi/semver`
 
-model 包是整个项目的基础数据层，定义了所有共享类型、错误枚举和版本计算逻辑。它不依赖任何 I/O 操作。
+model 包是整个项目的基础数据层，定义了所有共享类型、`suberror AppError`、纯路径辅助函数和版本计算逻辑。它不依赖任何 I/O 操作。
 
 ### 错误类型
 
 ```moonbit
 ///|
-pub(all) enum AppError {
+pub(all) suberror AppError {
   InvalidArgument(String)  // 无效参数
   Config(String)           // 配置错误
   Manifest(String)         // 清单文件错误
   Io(String)               // I/O 错误
   Git(String)              // Git 操作错误
-  CommandFailed(String, Int) // 命令执行失败
+  CommandFailed(String, Int32) // 命令执行失败
   Partial(String)          // 部分完成
   Aborted                  // 用户取消
 }
@@ -107,7 +107,7 @@ pub(all) enum TemplateSetting {
 - **`FileEdit`** — 文件编辑：`path`（相对路径）、`content`（更新后的完整内容）
 - **`ReleaseContext`** — 发布上下文：`options`、`files`、`current_version`、`commits`、`scripts`
 - **`ReleasePlan`** — 发布计划：`options`、`current_version`、`new_version`、`edits`、`skipped_files`、`commit_message?`、`tag_name?`、`scripts`
-  - `is_noop() -> Bool` — 判断版本是否未变且无文件修改
+  - `is_noop() -> Bool` — 仅在无文件修改且无任何待执行发布副作用（无 commit/tag/push/update/execute/scripts，或独立版本 workspace 全部未修改）时返回 `true`；单模块 `as-is` 依然可执行钩子、空提交、打标和推送
 - **`ProgressEvent`** — 进度事件：`FileUpdated`、`FileSkipped`、`ScriptStarted`、`DependenciesUpdated`、`HookExecuted`、`GitCommitted`、`GitTagged`、`GitPushed`
 
 ### 版本计算函数
@@ -130,8 +130,8 @@ pub(all) enum TemplateSetting {
 
 ## internal/cli — 命令行界面
 
-**文件**：`args.mbt`、`interaction.mbt`、`generated_version.mbt`  
-**依赖**：model, `unmbt/cac`, `unmbt/clack` (`ansi`/`core`/`prompts`/`term`), `@env`
+**文件**：`args.mbt`、`io.mbt`、`commits.mbt`、`prompt_shared.mbt`、`prompt_release.mbt`、`prompt_workspace.mbt`、`prompt_confirm.mbt`、`generated_version.mbt`  
+**依赖**：model, `unmbt/cac`, `unmbt/clack` (`ansi`/`core`/`prompts`/`term`), `@stdio`, `@env`
 
 ### Pre-build 嵌入
 
@@ -197,18 +197,18 @@ dev_build(
 ## internal/config — 配置管理
 
 **文件**：`config.mbt`  
-**依赖**：model, `@semver`, `@fs`, `@json`
+**依赖**：model, manifest, `@semver`, `@fs`, `@json`
 
 ### 加载流程
 
 ```moonbit
 ///|
-pub async fn load(cli: RawOptions, config_path: String?) -> Result[Options, AppError]
+pub async fn load(cli: RawOptions, config_path: String?) -> Options raise AppError
 ```
 
 1. 确定配置文件路径（默认 `bump.config.json`，可通过 `--config` 指定）
-2. 路径解析（相对于 `--cwd`）
-3. 读取并解析 JSON 配置文件
+2. 路径解析（相对于 `--cwd`；workspace 模式下若当前目录无配置文件，会自动回退查找 `moon.work` 根目录）
+3. 读取并解析 JSON 配置文件（校验未知字段，允许 `$schema`）
    - 默认配置文件不存在时使用空选项（不报错）
    - 显式指定的配置文件不存在时报错
 4. 合并：`config_file.merge(cli_args)`（CLI 参数优先）
@@ -323,7 +323,7 @@ pub async fn execute(plan: ReleasePlan, emit?: (ProgressEvent) -> Unit) -> Resul
 | `check_clean(cwd)` | `git status --porcelain` | 工作区是否干净 |
 | `get_commits(cwd)` | `git describe --tags` + `git log` | 获取提交记录 |
 | `add(files, cwd)` | `git add -- files...` | 暂存文件 |
-| `commit(opts, cwd, sign)` | `git commit -m msg [-S] [--no-verify]` | 创建提交 |
+| `commit(opts, cwd, sign)` | `git commit --allow-empty -m msg [-S] [--no-verify]` | 创建提交（支持 `as-is` 空提交） |
 | `tag(opts, cwd, sign)` | `git tag -a\|-s name -m name` | 创建标签 |
 | `push_commit(cwd)` | `git push` | 推送提交 |
 | `push_tag(tag_name, cwd)` | `git push <remote> refs/tags/<name>:refs/tags/<name>` | 推送指定标签（自动解析 remote） |
@@ -361,24 +361,6 @@ git log [tag..HEAD] --format=%H%x1f%s%x1f%b%x1e
 - Unix：`sh -c script`
 
 ---
-
-## internal/platform — 平台抽象
-
-**文件**：`platform.mbt`、`stub.c`
-
-通过 C FFI 提供 Windows 控制台代码页管理：
-
-```moonbit
-///|
-pub extern "c" fn get_console_output_cp() -> UInt = "bump_get_console_cp"
-
-///|
-pub extern "c" fn set_console_output_cp(cp: UInt) -> Unit = "bump_set_console_cp"
-```
-
-- Windows 上调用 `GetConsoleOutputCP()` / `SetConsoleOutputCP()`
-- 其他平台为 no-op（返回 0 / 不执行任何操作）
-- 在 `cmd/moon-bump` 中用于设置 UTF-8（65001）确保 emoji 和 Unicode 正确显示
 
 ---
 

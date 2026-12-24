@@ -1,5 +1,6 @@
 import {
   "unmbt/moon-bump/internal/model",
+  "unmbt/moon-bump/internal/manifest",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/json",
   "mizchi/semver",

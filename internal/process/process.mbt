@@ -23,17 +23,15 @@ pub async fn run_checked(
   command : String,
   args : Array[String],
   cwd : String,
-) -> Result[Unit, @model.AppError] {
+) -> Unit raise @model.AppError {
   let rendered = command_context(command, args, cwd)
   let result = @async_process.run(command, args, cwd~, accepted_exit_code=_ => {
     true
   }) catch {
-    error => return Err(Io("failed to start \{rendered}: \{Repr(error)}"))
+    error => raise Io("failed to start \{rendered}: \{Repr(error)}")
   }
-  if result.exit_code == 0 {
-    Ok(())
-  } else {
-    Err(CommandFailed(rendered, result.exit_code))
+  if result.exit_code != 0 {
+    raise CommandFailed(rendered, result.exit_code)
   }
 }
 
@@ -42,7 +40,7 @@ pub async fn capture(
   command : String,
   args : Array[String],
   cwd : String,
-) -> Result[(Int32, String, String), @model.AppError] {
+) -> (Int32, String, String) raise @model.AppError {
   let rendered = command_context(command, args, cwd)
   let result = @async_process.run(
     command,
@@ -52,18 +50,18 @@ pub async fn capture(
     cwd~,
     accepted_exit_code=_ => true,
   ) catch {
-    error => return Err(Io("failed to start \{rendered}: \{Repr(error)}"))
+    error => raise Io("failed to start \{rendered}: \{Repr(error)}")
   }
   let out_text = result.stdout_text() catch { _ => "" }
   let err_text = result.stderr_text() catch { _ => "" }
-  Ok((result.exit_code, out_text, err_text))
+  (result.exit_code, out_text, err_text)
 }
 
 ///|
 pub async fn run_shell_checked(
   script : String,
   cwd : String,
-) -> Result[Unit, @model.AppError] {
+) -> Unit raise @model.AppError {
   if @env.get_env_var("OS") == Some("Windows_NT") {
     run_checked("cmd", ["/d", "/s", "/c", script], cwd)
   } else {

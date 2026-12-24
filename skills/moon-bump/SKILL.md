@@ -66,7 +66,7 @@ irm https://raw.githubusercontent.com/unmbt/moon-bump/master/scripts/install.ps1
 | `conventional` | inferred | `1.2.3-beta.2` | Since last tag: breaking (`type!:` or `BREAKING CHANGE:` footer) → major, any `feat` → minor, else patch |
 | `x.y.z[-pre]` | exact | exact | Must be valid SemVer |
 
-Resolving to the current version (e.g. exact same version) is a successful no-op: nothing is written, committed, tagged or pushed.
+Resolving to the current version (`as-is`, or passing the exact current version) skips file writes while still running hooks, creating a release commit (`git commit --allow-empty`), tagging, and pushing (aligned with `bumpp`). It only short-circuits as a no-op when there are no edits **and** no release side effects (e.g. `--no-commit` with no scripts, `--execute`, or `--update`, or mixed-version workspace `as-is`).
 
 ### 3. Release a single module
 

@@ -8,19 +8,19 @@ moon-bump 使用单一的 `AppError` 枚举作为统一错误类型，定义在 
 
 ```moonbit
 ///|
-pub(all) enum AppError {
+pub(all) suberror AppError {
   InvalidArgument(String)
   Config(String)
   Manifest(String)
   Io(String)
   Git(String)
-  CommandFailed(String, Int)
+  CommandFailed(String, Int32)
   Partial(String)
   Aborted
 }
 ```
 
-所有可能失败的函数统一返回 `Result[T, AppError]`，确保错误处理的一致性。
+所有可能失败的函数统一声明 `raise AppError`，利用 MoonBit 原生受检错误机制一致地传播。
 
 ## 2. 错误变体详解
 
@@ -180,17 +180,17 @@ Error: Aborted by user.
 
 ## 3. 错误传播模式
 
-moon-bump 使用 MoonBit 的 `Result` 类型，配合 match + early return 模式统一传播错误：
+moon-bump 使用 MoonBit 的 `suberror AppError` 与 `raise` 受检错误机制自动向上传播错误：
 
 ```moonbit
 ///|
-let value = match some_operation() {
-  Ok(value) => value
-  Err(error) => return Err(error)
+pub async fn inspect(options : @model.Options) -> @model.ReleaseContext raise @model.AppError {
+  let files = @manifest.discover_files(options)
+  ...
 }
 ```
 
-这个模式在整个代码库中一致使用。所有 `async` 函数同样通过 `Result` 传播错误。
+在 `execute()` 阶段则通过局部 `catch` 将底层错误包装为带有已完成步骤上下文的 `Partial` 错误。
 
 **错误从底层传播到顶层的路径**：
 
@@ -251,28 +251,28 @@ fn partial_failure(step: String, error: AppError, completed: Array[String]) -> A
 
 ```moonbit
 ///|
-let raw_result : Result[Unit, @model.AppError] = run_app() catch {
-  _ if @async.is_being_cancelled() => Err(Aborted)
-  error => raise error
-}
-let result : Result[Unit, @model.AppError] = if @async.is_being_cancelled() {
-  Err(Aborted)
-} else {
-  raw_result
-}
-
-if old_cp != 0U {
-  @platform.set_console_output_cp(old_cp)
-}
-match result {
-  Ok(_) => ()
-  Err(Aborted) => {
-    println("Error: Aborted.")
-    @sys.exit(1)
+async fn main {
+  let outcome : Result[Unit, @model.AppError] = try {
+    run_app()
+    Ok(())
+  } catch {
+    error => Err(error)
   }
-  Err(error) => {
-    println("Error: \{error.message()}")
-    @sys.exit(1)
+  let result : Result[Unit, @model.AppError] = if @async.is_being_cancelled() {
+    Err(Aborted)
+  } else {
+    outcome
+  }
+  match result {
+    Ok(_) => ()
+    Err(Aborted) => {
+      write_line("Error: Aborted.")
+      @env.exit(1)
+    }
+    Err(error) => {
+      write_line("Error: \{error.message()}")
+      @env.exit(1)
+    }
   }
 }
 ```
@@ -280,7 +280,7 @@ match result {
 - 捕获异步取消信号（Ctrl+C 等）转换为 `Aborted`
 - 错误信息以 `Error:` 前缀打印到 stdout
 - 退出码统一为 `1`
-- Windows 代码页在错误处理前即完成恢复（确保终端状态正确）
+- 终端 Raw Mode 清理与光标恢复由 `unmbt/clack` 在 `defer` / `atexit` 中自动保证
 
 ## 6. 错误恢复指南
 

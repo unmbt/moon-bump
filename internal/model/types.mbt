@@ -281,6 +281,24 @@ pub fn LifecycleScripts::empty() -> LifecycleScripts {
 }
 
 ///|
+pub fn LifecycleScripts::is_empty(self : LifecycleScripts) -> Bool {
+  self.preversion is None && self.version is None && self.postversion is None
+}
+
+///|
+pub fn find_workspace_bump(
+  bumps : Array[WorkspaceBump],
+  path : String,
+) -> WorkspaceBump? {
+  for bump in bumps {
+    if bump.path == path {
+      return Some(bump)
+    }
+  }
+  None
+}
+
+///|
 #derive(Debug, Eq)
 pub(all) struct FileEdit {
   path : String
@@ -331,12 +349,18 @@ pub extend ReleasePlan with Eq::{equal, not_equal}
 ///|
 pub fn ReleasePlan::is_noop(self : ReleasePlan) -> Bool {
   if self.edits.length() > 0 {
-    false
-  } else if self.options.workspace_bumps.length() > 0 {
-    true
-  } else {
-    self.new_version == self.current_version
+    return false
   }
+  if self.options.workspace_bumps.length() > 0 &&
+    self.new_version == "workspace" {
+    return true
+  }
+  self.commit_message is None &&
+  self.tag_name is None &&
+  !self.options.push &&
+  !self.options.update &&
+  self.options.execute is None &&
+  self.scripts.is_empty()
 }
 
 ///|

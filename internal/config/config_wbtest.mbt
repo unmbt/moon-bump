@@ -2,6 +2,7 @@
 test "configuration JSON maps all supported fields" {
   let content =
     #|{
+    #|  "$schema": "./bump.schema.json",
     #|  "release": "minor",
     #|  "preid": "rc",
     #|  "commit": "ship %s",
@@ -23,11 +24,8 @@ test "configuration JSON maps all supported fields" {
     #|  "currentVersion": "1.2.3",
     #|  "execute": "moon test"
     #|}
-  let parsed = parse_config(content, "config.json")
-  guard parsed is Ok(raw) else { fail("expected valid config") }
-  guard normalize(raw) is Ok(options) else {
-    fail("expected normalized config")
-  }
+  let raw = parse_config(content, "config.json")
+  let options = normalize(raw)
   assert_eq(options.release, Bump(Minor))
   assert_eq(options.preid, "rc")
   assert_eq(options.commit.map(fn(value) { value.message }), Some("ship %s"))
@@ -44,19 +42,24 @@ test "configuration JSON maps all supported fields" {
 ///|
 test "configuration enables interactive workspace selection" {
   let content = "{\"workspace\": true, \"workspaceSelect\": true}"
-  guard parse_config(content, "config.json") is Ok(raw) else {
-    fail("expected valid workspace selector config")
-  }
-  guard normalize(raw) is Ok(options) else {
-    fail("expected normalized workspace selector config")
-  }
+  let raw = parse_config(content, "config.json")
+  let options = normalize(raw)
   assert_true(options.workspace && options.workspace_select)
 }
 
 ///|
-test "configuration rejects invalid field types" {
-  assert_true(parse_config("{\"push\": \"yes\"}", "config.json") is Err(_))
-  assert_true(parse_config("{\"files\": [1]}", "config.json") is Err(_))
+test "configuration rejects invalid field types and unknown keys" {
+  for
+    invalid in [
+      "{\"push\": \"yes\"}", "{\"files\": [1]}", "{\"noGitChek\": true}",
+    ] {
+    try parse_config(invalid, "config.json") catch {
+      Config(_) => ()
+      other => fail("expected Config error, got \{Repr(other)}")
+    } noraise {
+      _ => fail("expected parse_config to fail")
+    }
+  }
 }
 
 ///|
@@ -71,9 +74,7 @@ test "CLI values override configured values and file lists" {
     push: Some(true),
     files: Some(["b"]),
   }
-  guard normalize(configured.merge(cli)) is Ok(options) else {
-    fail("expected options")
-  }
+  let options = normalize(configured.merge(cli))
   assert_true(options.push)
   assert_eq(options.files, ["b"])
 }
@@ -86,18 +87,14 @@ test "disabled commit also disables tag and push after config merge" {
     #|  "tag": "release-%s",
     #|  "push": true
     #|}
-  guard parse_config(content, "bump.config.json") is Ok(configured) else {
-    fail("expected configured options")
-  }
+  let configured = parse_config(content, "bump.config.json")
   let cli = {
     ..@model.RawOptions::empty(),
     commit: Some(Disabled),
     tag: Some(Enabled),
     push: Some(true),
   }
-  guard normalize(configured.merge(cli)) is Ok(options) else {
-    fail("expected options")
-  }
+  let options = normalize(configured.merge(cli))
   assert_eq(options.commit, None)
   assert_eq(options.tag, None)
   assert_true(!options.push)
@@ -105,9 +102,49 @@ test "disabled commit also disables tag and push after config merge" {
 
 ///|
 async test "explicit missing configuration is an error" {
-  let result = load(
-    @model.RawOptions::empty(),
-    Some("_build/moon-bump-tests/missing-config.json"),
+  try
+    load(
+      @model.RawOptions::empty(),
+      Some("_build/moon-bump-tests/missing-config.json"),
+    )
+  catch {
+    Config(_) => ()
+    other => fail("expected Config error, got \{Repr(other)}")
+  } noraise {
+    _ => fail("expected load to fail")
+  }
+}
+
+///|
+async test "workspace mode falls back to root bump.config.json from nested member" {
+  let root = "_build/moon-bump-tests/config-workspace-root"
+  if @fs.exists(root) {
+    @fs.remove(root, recursive=true)
+  }
+  defer @async.protect_from_cancel(() => {
+    if (@fs.exists(root) catch { _ => false }) {
+      @fs.remove(root, recursive=true) catch {
+        _ => ()
+      }
+    }
+  })
+  @fs.mkdir(root + "/packages/a", recursive=true)
+  @fs.write_text(
+    root + "/moon.work",
+    "members = [\"packages/a\"]\n",
+    create_mode=CreateOrTruncate,
   )
-  assert_true(result is Err(_))
+  @fs.write_text(
+    root + "/bump.config.json",
+    "{\"push\": false, \"execute\": \"moon check\"}\n",
+    create_mode=CreateOrTruncate,
+  )
+  let cli = {
+    ..@model.RawOptions::empty(),
+    workspace: Some(true),
+    cwd: Some(root + "/packages/a"),
+  }
+  let options = load(cli, None)
+  assert_true(!options.push)
+  assert_eq(options.execute, Some("moon check"))
 }
